@@ -73,6 +73,21 @@ router.post("/tool", async (req, res) => {
 	}
 });
 
+// The phone's summary of one conversation (LiveSession.Stats): numbers and
+// labels only, never audio or words, logged as `[live] phone report` so a
+// conversation can be diagnosed from the server logs.
+router.post("/report", async (req, res) => {
+	try {
+		const found = await sessionFor(req, res);
+		if (!found) return;
+		console.info("[live] phone report", JSON.stringify({ session: found.session.uuid, ...live.cleanReport(req.body?.stats) }));
+		res.json({ ok: true });
+	} catch (err) {
+		console.error("[live] report failed:", err.message);
+		res.status(500).json({ success: false });
+	}
+});
+
 router.post("/turn", async (req, res) => {
 	try {
 		const found = await sessionFor(req, res);

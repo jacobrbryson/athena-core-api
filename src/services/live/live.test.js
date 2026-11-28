@@ -251,3 +251,24 @@ test("transcription markers are not saved", async () => {
 	await live.saveTurn(SESSION, 7, { heard: "bye", said: "See you! <no speech>{pause}" });
 	expect(messageService.addMessage).toHaveBeenLastCalledWith(11, false, "See you!", "companion", null);
 });
+
+describe("phone report", () => {
+	test("keeps known fields with sane values and drops the rest", () => {
+		const out = live.cleanReport({
+			durationMs: 61234.4, connectMs: 812, callPath: true, endedBy: "goodbye",
+			firstSoundMs: [640.2, "x", 910], echoMean: 512, heardWords: "never this", turns: "3",
+		});
+		expect(out).toEqual({ durationMs: 61234.4, connectMs: 812, callPath: true, endedBy: "goodbye", firstSoundMs: [640, 910], echoMean: 512 });
+	});
+
+	test("an unknown ending label is dropped", () => {
+		expect(live.cleanReport({ endedBy: "<script>" })).toEqual({});
+		expect(live.cleanReport(null)).toEqual({});
+	});
+});
+
+test("a child's session is refused even though everything was read in parallel", async () => {
+	audience.audienceForSession.mockResolvedValue("child");
+	await expect(live.start(SESSION, 7)).rejects.toMatchObject({ status: 403 });
+	expect(gemini.liveToken).not.toHaveBeenCalled();
+});

@@ -15,7 +15,8 @@ In the Android app you can turn on hands-free. Then you just talk to me —
 "Athena, what time is it?" in one breath works, or say "Athena", wait for the
 chime, and then ask. The screen can be off and the phone in your pocket.
 
-Saying my name starts a live conversation: we just talk, back and forth,
+Saying my name starts a live conversation — you can start talking right after
+the chime, I'll catch it while I connect — and we just talk, back and forth,
 without saying my name again, and you can cut in while I'm talking. Your music
 pauses while we talk. It ends when you say goodbye or "that's all", or after ten
 seconds with nobody talking, and then I go back to waiting for my name. While
@@ -95,7 +96,13 @@ same conversation.
   (2026-11-28): MODE_IN_COMMUNICATION + USAGE_VOICE_COMMUNICATION playback +
   VOICE_COMMUNICATION mic with EchoCancel for the whole conversation, routed to
   BT/wired headset else the loudspeaker; leaves routing to CarAudio in the car;
-  logcat "call path on/off", "live audio: call path, echo cancelled". Pref `live` (default true)
+  logcat "call path on/off", "live audio: call path, echo cancelled".
+  The mic starts at the chime and the connection opens beside it; audio heard
+  before it's open waits in `pending` (≤ 15 s) and is sent first, in order
+  (also during a reconnect). At the end `LiveSession.Stats` goes to
+  `POST /api/v1/live/report` → Cloud log `[live] phone report` (connectMs,
+  bufferedMs, callPath, turns, interruptions, gateOpens, echoMean/Max,
+  firstSoundMs, endedBy, reconnects, lookups, actions — no audio, no words). Pref `live` (default true)
   in `athena_hands_free` switches back to the old turn-by-turn path.
 
 - Native: `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/HandsFreeService.java`

@@ -99,7 +99,9 @@ you say goodbye or after ten seconds with nobody talking.
   `src/services/llm/adapters/gemini.js` `liveToken` (assertModelAccess first,
   one use, 1 min to start, 30 min life).
 - Routes: `src/routes/live.js` → `POST /api/v1/live/session`, `/live/tool`,
-  `/live/turn` (adult profile that owns or was admitted to the session; Guardian
+  `/live/turn`, `/live/report` (phone stats → `[live] phone report`, fields
+  whitelisted by `cleanReport`; start-up stages → `[live] start timings`)
+  (adult profile that owns or was admitted to the session; Guardian
   tokens refused).
 - Frontend: `../../../companion/src/athena/liveConversation.ts` (raw WebSocket to
   `BidiGenerateContentConstrained` v1alpha, 16 kHz mic worklet, 24 kHz playback,

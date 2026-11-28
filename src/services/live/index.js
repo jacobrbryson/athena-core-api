@@ -268,16 +268,21 @@ async function firstNameOf(profileId) {
  * page connects with, or throws an error carrying `status`.
  */
 async function start(session, profileId, { timeZone } = {}) {
-	if (!profileId || (await audienceForSession(session)) !== "adult") {
-		throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
-	}
-	const [ids, memories, messages, firstName, available] = await Promise.all([
-		sourcesFor(profileId),
-		getMemorySummaryForProfileId(profileId).catch(() => []),
-		messageService.getMessages(session.id, profileId).catch(() => []),
-		firstNameOf(profileId),
-		actions.availableFor(profileId).catch(() => []),
+	if (!profileId) throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
+	// Everything read at once, the audience check included (2026-11-28: the
+	// start took 2.4 s); nothing is minted until the audience check passes.
+	const t0 = Date.now();
+	const ms = {};
+	const timed = (key, p) => Promise.resolve(p).finally(() => { ms[key] = Date.now() - t0; });
+	const [audience, ids, memories, messages, firstName, available] = await Promise.all([
+		timed("audience", audienceForSession(session)),
+		timed("sources", sourcesFor(profileId)),
+		timed("memory", getMemorySummaryForProfileId(profileId).catch(() => [])),
+		timed("history", messageService.getMessages(session.id, profileId).catch(() => [])),
+		timed("name", firstNameOf(profileId)),
+		timed("actions", actions.availableFor(profileId).catch(() => [])),
 	]);
+	if (audience !== "adult") throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
 	const capabilities = (() => {
 		try {
 			return buildCapabilityBlock("", { surface: "companion", audience: "adult" });
@@ -289,7 +294,11 @@ async function start(session, profileId, { timeZone } = {}) {
 		firstName, timeZone, memories, history: historyBlock(messages), ids, capabilities, actions: actionsBlock(available),
 	});
 	const actionIds = available.map((a) => a.id);
+	ms.prompt = Date.now() - t0;
 	const { token, expiresAt } = await gemini.liveToken({ model: MODEL, config: liveConfig(text, ids, actionIds) });
+	ms.token = Date.now() - t0;
+	// Cumulative ms per stage, no words: where a slow start went.
+	console.info("[live] start timings", JSON.stringify({ ...ms, promptChars: text.length }));
 	return { token, expiresAt, model: MODEL, sources: ids, actions: actionIds };
 }
 
@@ -421,4 +430,27 @@ async function saveTurn(session, profileId, { heard, said, interrupted = false }
 	return { saved };
 }
 
-module.exports = { start, lookUp, act, saveTurn, isOwnEcho, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };
+/** The fields a phone report may carry, and their kind. Anything else is dropped. */
+const REPORT_FIELDS = {
+	durationMs: "number", connectMs: "number", bufferedMs: "number", callPath: "boolean",
+	turns: "number", interruptions: "number", gateOpens: "number", reconnects: "number",
+	lookups: "number", actions: "number", endedBy: "label", echoMean: "number", echoMax: "number",
+	micMaxWhileSpeaking: "number", firstSoundMs: "numbers", voiceFilter: "number",
+};
+const ENDED_BY = new Set(["goodbye", "quiet", "stopped", "connect failed", "error"]);
+
+/** A phone report, reduced to known fields with sane values (it is client input). */
+function cleanReport(raw) {
+	const out = {};
+	if (!raw || typeof raw !== "object") return out;
+	for (const [key, kind] of Object.entries(REPORT_FIELDS)) {
+		const v = raw[key];
+		if (kind === "number" && Number.isFinite(v)) out[key] = Math.max(-1, Math.min(Math.round(v * 100) / 100, 1e8));
+		else if (kind === "boolean" && typeof v === "boolean") out[key] = v;
+		else if (kind === "label" && ENDED_BY.has(v)) out[key] = v;
+		else if (kind === "numbers" && Array.isArray(v)) out[key] = v.filter(Number.isFinite).slice(0, 50).map((n) => Math.round(n));
+	}
+	return out;
+}
+
+module.exports = { start, lookUp, act, saveTurn, isOwnEcho, cleanReport, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };
