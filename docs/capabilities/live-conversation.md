@@ -17,8 +17,9 @@ you finishing. You don't press anything between turns. Start talking while I'm
 speaking and I stop straight away, so you can say "wait" or change the subject.
 
 While we talk I can look things up for you: your calendar, your inbox, WHOOP,
-your live heart rate if it's on, the weather somewhere, the web, and the home
-cameras if you're allowed to see them. I only read what you've connected. I'll
+your live heart rate if it's on, where you are right now (with location
+context on), the weather somewhere, the web, and the home cameras if you're
+allowed to see them. I only read what you've connected. I'll
 say "one sec" or "let me look" and keep talking while I check, then tell you
 what I found. I can check several things at once.
 
@@ -57,7 +58,9 @@ you say goodbye or after ten seconds with nobody talking.
   Try again in a moment; if it keeps failing, the older **Conversation mode**
   in the same menu still works.
 - **I keep stopping mid-sentence on my own:** the mic is hearing my voice from
-  your speakers. Headphones fix it, or turn the volume down a little.
+  your speakers. On the phone I ignore the mic while I talk unless you're
+  clearly louder than me, so if I still stop by myself, or don't stop when you
+  talk over me, say so. Headphones fix it either way.
 - **I answered something you didn't say:** I misheard. The grey caption shows
   what I heard; just correct me.
 
@@ -83,7 +86,9 @@ you say goodbye or after ten seconds with nobody talking.
   `actions.attempt` + `actions.confirmVerbal` (approval `verbal`, owner
   2026-11-28; refused when no words were heard this turn), `end_conversation`
   handled by the client, look_up/act NON_BLOCKING with WHEN_IDLE results,
-  `saveTurn` → `message` + `memoryStore.afterTurn`); token minting in
+  `location` source (live-only, location context on) → `whereabouts.buildContext`,
+  `saveTurn` → `message` + `memoryStore.afterTurn`, dropping a heard turn that
+  `isOwnEcho` matches to her last replies); token minting in
   `src/services/llm/adapters/gemini.js` `liveToken` (assertModelAccess first,
   one use, 1 min to start, 30 min life).
 - Routes: `src/routes/live.js` → `POST /api/v1/live/session`, `/live/tool`,

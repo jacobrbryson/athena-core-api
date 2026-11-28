@@ -35,6 +35,7 @@ const { audienceForSession, memoryEnabledForProfile } = require("../audience");
 const { buildCapabilityBlock } = require("../selfKnowledge");
 const { CORE_MISSION } = require("../../security/mission");
 const actions = require("../actions");
+const echo = require("../echo");
 
 const MODEL = process.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
 const VOICE = process.env.GEMINI_TTS_VOICE || "Aoede";
@@ -47,6 +48,28 @@ const END = "end_conversation";
 const TOOLS = [TOOL, ACT, END];
 /** Lookups per call. Chat keeps needs.MAX_PER_ROUND; a live call can take more at once. */
 const MAX_LOOKUPS = 6;
+/**
+ * Where they are right now: not a `needs` source in chat (there it rides the
+ * fast guess), so live offers it itself — only with location context
+ * switched on (services/location), and read through services/whereabouts,
+ * which asks the paired phone and names the place.
+ */
+const LOCATION = "location";
+const LOCATION_DOC =
+	'`{ "source": "location" }` — where their phone is right now, as a place you can name (home, one of their places, or the nearest business), and what on their calendar is happening there.';
+
+/** The sources live can read: the chat's, plus location when it's on. */
+async function sourcesFor(profileId) {
+	const [ids, locationOn] = await Promise.all([
+		needs.available(profileId, { audience: "adult" }).catch(() => []),
+		require("../location").getPref(profileId).then((p) => !!p?.enabled).catch(() => false),
+	]);
+	return locationOn ? [...ids, LOCATION] : ids;
+}
+
+function docFor(id) {
+	return id === LOCATION ? LOCATION_DOC : needs.SOURCES.find((s) => s.id === id)?.doc || id;
+}
 
 /**
  * The look_up declaration, with the sources this person can be read from.
@@ -199,7 +222,7 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 					"Say a few natural words before you call it (\"let me look\", \"one sec\"), so they aren't left in silence.",
 					"If a lookup fails or comes back empty, say plainly what you couldn't get.",
 					"What you can read:",
-					...ids.map((id) => `- ${needs.SOURCES.find((s) => s.id === id)?.doc || id}`),
+					...ids.map((id) => `- ${docFor(id)}`),
 				].join("\n")
 			: "# Looking things up\nNothing of theirs is connected yet, so you can't look anything up. Say so if they ask.",
 		memoryBlock(memories),
@@ -249,7 +272,7 @@ async function start(session, profileId, { timeZone } = {}) {
 		throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
 	}
 	const [ids, memories, messages, firstName, available] = await Promise.all([
-		needs.available(profileId, { audience: "adult" }).catch(() => []),
+		sourcesFor(profileId),
 		getMemorySummaryForProfileId(profileId).catch(() => []),
 		messageService.getMessages(session.id, profileId).catch(() => []),
 		firstNameOf(profileId),
@@ -318,21 +341,62 @@ async function act(session, profileId, raw, { heard } = {}) {
  * unknown, unavailable or over the per-round cap before anything is read.
  */
 async function lookUp(profileId, raw, { timeZone } = {}) {
-	const ids = await needs.available(profileId, { audience: "adult" }).catch(() => []);
-	const wanted = needs.clean(Array.isArray(raw?.needs) ? raw.needs : [], ids, new Set(), { max: MAX_LOOKUPS });
-	if (!wanted.length) return { result: "Nothing you asked for can be read. Answer from what you have, or say you can't check that." };
-	const got = await needs.fetch(profileId, wanted, { audience: "adult", timeZone: isZone(timeZone) ? timeZone : undefined });
+	const ids = await sourcesFor(profileId);
+	const asked = Array.isArray(raw?.needs) ? raw.needs : [];
+	const wantsLocation = ids.includes(LOCATION) && asked.some((n) => n?.source === LOCATION);
+	const wanted = needs.clean(asked, ids.filter((id) => id !== LOCATION), new Set(), { max: MAX_LOOKUPS });
+	if (!wanted.length && !wantsLocation) return { result: "Nothing you asked for can be read. Answer from what you have, or say you can't check that." };
+	const [got, here] = await Promise.all([
+		wanted.length
+			? needs.fetch(profileId, wanted, { audience: "adult", timeZone: isZone(timeZone) ? timeZone : undefined })
+			: { blocks: [], sources: [] },
+		wantsLocation
+			? require("../whereabouts").buildContext(profileId, "", { audience: "adult", force: true }).catch(() => null)
+			: null,
+	]);
+	const blocks = [...got.blocks, ...(here ? [here] : wantsLocation ? ["# Where they are\nThe phone didn't give a location. Say you couldn't get it."] : [])];
 	return {
-		result: got.blocks.length ? got.blocks.join("\n\n") : "That came back empty. Say you couldn't find it; don't guess.",
+		result: blocks.length ? blocks.join("\n\n") : "That came back empty. Say you couldn't find it; don't guess.",
 		sources: got.sources,
 	};
 }
 
 function clip(text) {
-	// Live's transcription marks silence as "<no speech>" and pauses as "{pause}".
+	// Live's transcription marks silence ("<no speech>", "<no speech detected>")
+	// and pauses ("{pause}"); none of it was said.
 	return typeof text === "string"
-		? text.replace(/<no speech>|\{pause\}/gi, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TURN_CHARS)
+		? text.replace(/<no speech[^>]*>|\{pause\}/gi, " ").replace(/\s+/g, " ").trim().slice(0, MAX_TURN_CHARS)
 		: "";
+}
+
+/**
+ * Is `heard` her own voice coming back through the mic? (2026-11-28 on the
+ * phone: "I do not", "to your", "I've noted that the" were saved as theirs,
+ * each one a run of words from what she had just said.) Two or more words,
+ * every one of them in order inside something she said in the last exchange
+ * or two, or echo.isEcho's looser match for longer ones.
+ */
+function isOwnEcho(heard, recentSaid) {
+	const h = echo.words(heard);
+	if (!h.length) return false;
+	return recentSaid.some((said) => {
+		const s = echo.words(said);
+		if (h.length >= 2 && ` ${s.join(" ")} `.includes(` ${h.join(" ")} `)) return true;
+		return echo.isEcho(heard, said);
+	});
+}
+
+async function recentAthena(sessionId) {
+	try {
+		const pool = require("../../helpers/db");
+		const [rows] = await pool.query(
+			"SELECT text FROM message WHERE session_id = ? AND is_human = 0 AND created_at > DATE_SUB(NOW(), INTERVAL 2 MINUTE) ORDER BY created_at DESC LIMIT 3;",
+			[sessionId]
+		);
+		return rows.map((r) => r.text).filter(Boolean);
+	} catch {
+		return [];
+	}
 }
 
 /**
@@ -340,8 +404,12 @@ function clip(text) {
  * got, if they cut in). Then memory extraction, in the background.
  */
 async function saveTurn(session, profileId, { heard, said, interrupted = false } = {}) {
-	const human = clip(heard);
+	let human = clip(heard);
 	const athena = clip(said);
+	if (human && isOwnEcho(human, [athena, ...(await recentAthena(session.id))].filter(Boolean))) {
+		console.info("[live] dropped a turn that was her own voice");
+		human = "";
+	}
 	if (!human && !athena) return { saved: [] };
 	const saved = [];
 	if (human) saved.push(await messageService.addMessage(session.id, true, human, session.mode || "companion", profileId));
@@ -353,4 +421,4 @@ async function saveTurn(session, profileId, { heard, said, interrupted = false }
 	return { saved };
 }
 
-module.exports = { start, lookUp, act, saveTurn, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };
+module.exports = { start, lookUp, act, saveTurn, isOwnEcho, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };

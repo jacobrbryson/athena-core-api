@@ -14,6 +14,8 @@ jest.mock("../memory", () => ({ getMemorySummaryForProfileId: jest.fn() }));
 jest.mock("../audience", () => ({ audienceForSession: jest.fn(), memoryEnabledForProfile: jest.fn() }));
 jest.mock("../selfKnowledge", () => ({ buildCapabilityBlock: jest.fn(() => "# What I can actually do\n- things") }));
 jest.mock("../actions", () => ({ availableFor: jest.fn(), attempt: jest.fn(), confirmVerbal: jest.fn() }));
+jest.mock("../location", () => ({ getPref: jest.fn(async () => ({ enabled: false })) }));
+jest.mock("../whereabouts", () => ({ buildContext: jest.fn() }));
 jest.mock("../../helpers/db", () => ({ query: jest.fn(async () => [[{ full_name: "Sam Rivers" }]]) }));
 
 const gemini = require("../llm/adapters/gemini");
@@ -24,6 +26,8 @@ const { getMemorySummaryForProfileId } = require("../memory");
 const audience = require("../audience");
 const { CORE_MISSION } = require("../../security/mission");
 const actions = require("../actions");
+const location = require("../location");
+const whereabouts = require("../whereabouts");
 const live = require(".");
 
 const SESSION = { id: 11, uuid: "s-1", profile_id: 7, mode: "companion" };
@@ -142,4 +146,108 @@ describe("saveTurn", () => {
 		expect(out.saved).toEqual([]);
 		expect(messageService.addMessage).not.toHaveBeenCalled();
 	});
+});
+
+describe("location", () => {
+	test("offered only with location context on, and read through whereabouts", async () => {
+		location.getPref.mockResolvedValue({ enabled: true });
+		const out = await live.start(SESSION, 7);
+		expect(out.sources).toContain("location");
+		needs.clean.mockReturnValue([]);
+		whereabouts.buildContext.mockResolvedValue("# Where they are\nAt home.");
+		const got = await live.lookUp(7, { needs: [{ source: "location" }] });
+		expect(whereabouts.buildContext).toHaveBeenCalledWith(7, "", { audience: "adult", force: true });
+		expect(got.result).toContain("At home.");
+	});
+
+	test("location context off: not offered, and asking for it reads nothing", async () => {
+		location.getPref.mockResolvedValue({ enabled: false });
+		const out = await live.start(SESSION, 7);
+		expect(out.sources).not.toContain("location");
+		needs.clean.mockReturnValue([]);
+		const got = await live.lookUp(7, { needs: [{ source: "location" }] });
+		expect(whereabouts.buildContext).not.toHaveBeenCalled();
+		expect(got.result).toMatch(/can be read/);
+	});
+});
+
+describe("her own voice", () => {
+	test.each([
+		["I do not", "I do not have access to your current location."],
+		["to your", "I do not have access to your GPS."],
+		["I've noted that the", "I've noted that the microphone is cutting in and out."],
+	])("%p is an echo of what she said", (heard, said) => {
+		expect(live.isOwnEcho(heard, [said])).toBe(true);
+	});
+
+	test.each([
+		["Do you know where I'm at right now?", "I don't know your current location."],
+		["Freddy Krueger", "No worries. Is there anything else?"],
+		["yes", "Do you want me to add it, yes or no?"],
+	])("%p is theirs", (heard, said) => {
+		expect(live.isOwnEcho(heard, [said])).toBe(false);
+	});
+
+	test("an echoed turn saves only her side", async () => {
+		await live.saveTurn(SESSION, 7, { heard: "I do not", said: "I do not have access to your GPS." });
+		expect(messageService.addMessage).toHaveBeenCalledTimes(1);
+		expect(messageService.addMessage).toHaveBeenCalledWith(11, false, "I do not have access to your GPS.", "companion", null);
+		expect(memoryStore.afterTurn).not.toHaveBeenCalled();
+	});
+
+	test("\"<no speech detected>\" is not saved as something she said", async () => {
+		const out = await live.saveTurn(SESSION, 7, { heard: "", said: "<no speech detected>" });
+		expect(out.saved).toEqual([]);
+	});
+});
+
+describe("act", () => {
+	const raw = { action: "add_calendar_event", params_json: '{"title":"Dinner"}', request: "add dinner" };
+
+	test("their spoken request is the approval: proposed, then confirmed as verbal", async () => {
+		actions.attempt.mockResolvedValue({ proposal: { uuid: "a-1", status: "pending", summary: "Dinner" }, rejected: null });
+		actions.confirmVerbal.mockResolvedValue({ uuid: "a-1", status: "done", summary: "Dinner, Sat 7 PM" });
+		const out = await live.act(SESSION, 7, raw, { heard: "add dinner tomorrow at seven" });
+		expect(actions.attempt).toHaveBeenCalledWith(7, 11, expect.objectContaining({ id: "add_calendar_event", params: { title: "Dinner" } }));
+		expect(actions.confirmVerbal).toHaveBeenCalledWith(7, "a-1", {});
+		expect(out.result).toBe("Done: Dinner, Sat 7 PM");
+	});
+
+	test("nothing heard from them: nothing runs", async () => {
+		const out = await live.act(SESSION, 7, raw, { heard: "  " });
+		expect(actions.attempt).not.toHaveBeenCalled();
+		expect(out.result).toMatch(/Nothing was done/);
+	});
+
+	test("the action layer's refusal is passed back and nothing is confirmed", async () => {
+		actions.attempt.mockResolvedValue({ proposal: null, rejected: { reason: "That time is in the past" } });
+		const out = await live.act(SESSION, 7, raw, { heard: "add dinner" });
+		expect(actions.confirmVerbal).not.toHaveBeenCalled();
+		expect(out.result).toMatch(/past/);
+	});
+
+	test("a repeat is not done twice", async () => {
+		actions.attempt.mockResolvedValue({ proposal: null, rejected: null, repeat: { status: "done", summary: "Dinner" } });
+		const out = await live.act(SESSION, 7, raw, { heard: "add dinner" });
+		expect(actions.confirmVerbal).not.toHaveBeenCalled();
+		expect(out.result).toMatch(/Already done/);
+	});
+
+	test("bad params JSON: nothing runs", async () => {
+		const out = await live.act(SESSION, 7, { ...raw, params_json: "{nope" }, { heard: "add dinner" });
+		expect(actions.attempt).not.toHaveBeenCalled();
+		expect(out.result).toMatch(/JSON/);
+	});
+
+	test("a failed execution is said plainly", async () => {
+		actions.attempt.mockResolvedValue({ proposal: { uuid: "a-2", status: "pending", summary: "x" }, rejected: null });
+		actions.confirmVerbal.mockRejectedValue(new Error("Calendar refused"));
+		const out = await live.act(SESSION, 7, raw, { heard: "add it" });
+		expect(out.result).toMatch(/failed: Calendar refused/);
+	});
+});
+
+test("transcription markers are not saved", async () => {
+	await live.saveTurn(SESSION, 7, { heard: "bye", said: "See you! <no speech>{pause}" });
+	expect(messageService.addMessage).toHaveBeenLastCalledWith(11, false, "See you!", "companion", null);
 });
