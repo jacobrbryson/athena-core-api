@@ -58,9 +58,13 @@ you say goodbye or after ten seconds with nobody talking.
   Try again in a moment; if it keeps failing, the older **Conversation mode**
   in the same menu still works.
 - **I keep stopping mid-sentence on my own:** the mic is hearing my voice from
-  your speakers. On the phone I ignore the mic while I talk unless you're
-  clearly louder than me, so if I still stop by myself, or don't stop when you
-  talk over me, say so. Headphones fix it either way.
+  your speakers. On the phone I talk the way a phone call does, so the phone's
+  echo cancelling removes my voice, and I also ignore the mic while I talk
+  unless you're clearly louder than me. If I still stop by myself, or don't
+  stop when you talk over me, say so. Headphones fix it either way.
+- **I'm too quiet or too loud on the phone:** during a live conversation my
+  voice follows the phone-call volume, not the media volume. Press the volume
+  buttons while I'm talking.
 - **I answered something you didn't say:** I misheard. The grey caption shows
   what I heard; just correct me.
 
@@ -71,6 +75,9 @@ you say goodbye or after ten seconds with nobody talking.
 - Anyone near the microphone can ask me to do something. On the phone, with
   **Only my voice** on, I only act when it sounds like you; in the browser I
   can't tell voices apart.
+- On the phone I sound like a phone call during a live conversation (that's
+  what lets the phone cancel my echo), through your earbuds if they're
+  connected, otherwise the loudspeaker.
 - I can't sing in live conversation.
 - My avatar doesn't move its lips during live conversation.
 - Grown-ups only. Kids' sessions use the regular conversation mode.

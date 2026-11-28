@@ -91,7 +91,11 @@ same conversation.
   `HandsFreeClient.live()` → `/api/v1/live/session|tool|turn`; ends on
   `end_conversation` after the goodbye or `LIVE_IDLE_MS` 10 s quiet; `act`
   refused on the phone when `Voiceprint.check` drops the last utterance).
-  One-breath music words keep the old instant path. Pref `live` (default true)
+  One-breath music words keep the old instant path. `LiveCallPath.java`
+  (2026-11-28): MODE_IN_COMMUNICATION + USAGE_VOICE_COMMUNICATION playback +
+  VOICE_COMMUNICATION mic with EchoCancel for the whole conversation, routed to
+  BT/wired headset else the loudspeaker; leaves routing to CarAudio in the car;
+  logcat "call path on/off", "live audio: call path, echo cancelled". Pref `live` (default true)
   in `athena_hands_free` switches back to the old turn-by-turn path.
 
 - Native: `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/HandsFreeService.java`
