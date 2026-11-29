@@ -36,6 +36,7 @@ const { buildCapabilityBlock } = require("../selfKnowledge");
 const { CORE_MISSION } = require("../../security/mission");
 const actions = require("../actions");
 const echo = require("../echo");
+const clock = require("../clock");
 
 const MODEL = process.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
 const VOICE = process.env.GEMINI_TTS_VOICE || "Aoede";
@@ -99,7 +100,7 @@ function lookUpTool(ids, fillers = false) {
 							to: { type: "STRING", description: "calendar: last day, YYYY-MM-DD" },
 							place: { type: "STRING", description: "weather: a place, or \"home\"" },
 							when: { type: "STRING", description: "weather: an ISO date-time" },
-							query: { type: "STRING", description: "web: the search; sightings: a name or \"stranger\"" },
+							query: { type: "STRING", description: "web: the search; sightings: a name or \"stranger\"; birthdays: a name, or empty" },
 						},
 						required: ["source"],
 					},
@@ -159,18 +160,10 @@ function actionsBlock(available, fillers = false) {
 	return lines.join("\n");
 }
 
+/** What day and time it is for them, as a line. */
 function nowLine(timeZone) {
-	const zone = isZone(timeZone) ? timeZone : "America/New_York";
-	const when = new Intl.DateTimeFormat("en-US", {
-		timeZone: zone,
-		weekday: "long",
-		year: "numeric",
-		month: "long",
-		day: "numeric",
-		hour: "numeric",
-		minute: "2-digit",
-	}).format(new Date());
-	return `It is ${when} (${zone}).`;
+	const n = clock.describeNow(new Date(), timeZone);
+	return `It is ${n.weekday}, ${n.date}, ${n.time} (${n.timeZone}).`;
 }
 
 function isZone(value) {
@@ -211,7 +204,10 @@ const ENGLISH =
 function systemText({ firstName, timeZone, memories, history, ids, capabilities, actions = null, fillers = false }) {
 	return [
 		CORE_MISSION,
-		`You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking with them OUT LOUD, in real time, in your own voice. ${nowLine(timeZone)}`,
+		`You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking with them OUT LOUD, in real time, in your own voice.`,
+		// The same block chat uses, and a fresh time with every lookup: a search
+		// counting days in UTC talked her into tomorrow (2026-11-28).
+		clock.buildClockBlock({ timeZone }),
 		[
 			"# How you talk",
 			ENGLISH,
@@ -241,6 +237,7 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 				].join("\n")
 			: "# Looking things up\nNothing of theirs is connected yet, so you can't look anything up. Say so if they ask.",
 		memoryBlock(memories),
+		ids.includes("birthdays") ? "Birthdays aren't in that list: look them up (source birthdays) before saying you don't know one." : null,
 		capabilities,
 		history,
 	]
@@ -380,7 +377,7 @@ async function lookUp(profileId, raw, { timeZone, phoneLocation } = {}) {
 	]);
 	const blocks = [...got.blocks, ...(here ? [here] : wantsLocation ? ["# Where they are\nThe phone didn't give a location. Say you couldn't get it."] : [])];
 	return {
-		result: blocks.length ? blocks.join("\n\n") : "That came back empty. Say you couldn't find it; don't guess.",
+		result: blocks.length ? [`${nowLine(timeZone)} Dates and "today" in what follows don't change that.`, ...blocks].join("\n\n") : "That came back empty. Say you couldn't find it; don't guess.",
 		sources: got.sources,
 	};
 }

@@ -83,6 +83,10 @@ const SOURCES = [
 		doc: '`{ "source": "porch_light" }` — whether the front porch lights are on right now, read live from the switch. To change them, propose the set_porch_light action instead.',
 	},
 	{
+		id: "birthdays",
+		doc: '`{ "source": "birthdays", "query": "Thomas" }` — birthdays: theirs, their children\'s, and people in their Google Contacts. `query` is the name, or "" for the family plus whoever is coming up. Ask before saying you don\'t know a birthday or someone\'s age.',
+	},
+	{
 		id: "web",
 		web: true,
 		doc: '`{ "source": "web", "query": "..." }` — a Google search you write. Write it the way a person would type it, specific to what they mean ("Westlake OH high school football score Friday", not "the game"). It may name places, times, businesses and public figures; NEVER a family member\'s or private person\'s name, anything about health, or anything from their email or messages — those stay here.',
@@ -155,7 +159,7 @@ function clean(raw, ids, done = new Set(), { max = MAX_PER_ROUND } = {}) {
 			n.place = typeof need.place === "string" && need.place.trim() ? need.place.trim().slice(0, 200) : "home";
 			n.when = typeof need.when === "string" ? need.when.trim().slice(0, 40) : null;
 		}
-		if (need.source === "sightings") {
+		if (need.source === "sightings" || need.source === "birthdays") {
 			n.query = typeof need.query === "string" ? need.query.trim().slice(0, 60) : "";
 		}
 		if (need.source === "web") {
@@ -319,6 +323,8 @@ async function fetch(profileId, needs, { audience, timeZone, onRead } = {}) {
 								: "# Front porch lights\nThe switch didn't answer. Say you couldn't check them; don't guess.",
 						};
 					}
+					case "birthdays":
+						return { block: await require("./birthdays").buildContext(profileId, { query: need.query, timeZone }) };
 					case "web": {
 						if (!(await mayLeave(profileId, need.query))) {
 							console.info("[needs] web query held back as private");
@@ -326,7 +332,7 @@ async function fetch(profileId, needs, { audience, timeZone, onRead } = {}) {
 								block: `# Web search not run\nYour search "${need.query}" wasn't sent: it looked like it named a private person or carried something private. Answer from what you have, or search again without the private part.`,
 							};
 						}
-						const web = await webSearch.buildContext(need.query, { audience });
+						const web = await webSearch.buildContext(need.query, { audience, timeZone });
 						return web
 							? { block: web.block, sources: web.sources }
 							: { block: `# Web search\nNothing came back for "${need.query}". Say you couldn't find it; don't guess.` };

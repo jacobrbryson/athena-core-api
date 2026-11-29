@@ -40,7 +40,7 @@ test("the schema and the source list agree", () => {
 
 describe("available", () => {
 	test("only what they connected, plus weather and web", async () => {
-		expect(await needs.available(PROFILE, { audience: "adult" })).toEqual(["calendar", "weather", "web"]);
+		expect(await needs.available(PROFILE, { audience: "adult" })).toEqual(["calendar", "weather", "birthdays", "web"]);
 	});
 
 	test("live heart rate only when switched on", async () => {
@@ -55,7 +55,7 @@ describe("available", () => {
 
 	test("an unreadable link list offers no connectors, not all of them", async () => {
 		connectorContext.linkedProviders.mockRejectedValue(new Error("db down"));
-		expect(await needs.available(PROFILE, { audience: "adult" })).toEqual(["weather", "web"]);
+		expect(await needs.available(PROFILE, { audience: "adult" })).toEqual(["weather", "birthdays", "web"]);
 	});
 });
 

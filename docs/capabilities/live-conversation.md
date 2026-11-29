@@ -18,7 +18,7 @@ speaking and I stop straight away, so you can say "wait" or change the subject.
 
 While we talk I can look things up for you: your calendar, your inbox, WHOOP,
 your live heart rate if it's on, where you are right now (with location
-context on), the weather somewhere, the web, and the home cameras if you're
+context on), birthdays, the weather somewhere, the web, and the home cameras if you're
 allowed to see them. I only read what you've connected. You hear "I'll check
 your calendar" or "let me look that up" the moment I start, "still looking" if
 it's slow, and then what I found. If an answer is slow to come you hear "hmm".
@@ -116,6 +116,9 @@ you say goodbye or after ten seconds with nobody talking.
   `LiveFillers.java` from the same bundled file; `fillers: true` on
   `/live/session` tells her not to announce lookups herself. "Hmm" at 1.8 s
   with no answer, "still" at 5 s of lookup, none within 1.2 s of her speaking.
+- The date: `clock.buildClockBlock` heads her instructions, every lookup result
+  starts with the local time, and `src/services/webSearch.js` tells the search
+  the person's own date (it counts "today" in UTC).
 - English only: `ENGLISH` in `src/services/live/index.js` (owner, 2026-11-28);
   `speechConfig.languageCode` was tried and does nothing. Location: the phone
   posts its sample before the lookup and sends `location` (sent / refused /

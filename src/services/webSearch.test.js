@@ -73,7 +73,7 @@ describe("pagesIn", () => {
 describe("buildContext", () => {
 	it("returns a prompt block and the sources for an adult", async () => {
 		const out = await webSearch.buildContext("who won last night?", { audience: "adult" });
-		expect(llm.search).toHaveBeenCalledWith("who won last night?", { audience: "adult" });
+		expect(llm.search).toHaveBeenCalledWith(expect.stringContaining("who won last night?"), { audience: "adult" });
 		expect(out.sources).toEqual(RESULT.sources);
 		expect(out.block).toContain("# From the web");
 		expect(out.block).toContain(RESULT.text);
@@ -84,7 +84,7 @@ describe("buildContext", () => {
 
 	it("hands named pages to the search so it opens them", async () => {
 		await webSearch.buildContext("today's Orctober prompt from orcwood.com", { audience: "adult" });
-		expect(llm.search).toHaveBeenCalledWith("today's Orctober prompt from orcwood.com", {
+		expect(llm.search).toHaveBeenCalledWith(expect.stringContaining("Orctober prompt from orcwood.com"), {
 			audience: "adult",
 			urls: ["https://orcwood.com/"],
 		});
@@ -118,5 +118,17 @@ describe("buildContext", () => {
 		llm.search.mockResolvedValue({ text: "x", sources: many });
 		const out = await webSearch.buildContext("anything", { audience: "adult" });
 		expect(out.sources).toHaveLength(5);
+	});
+});
+
+describe("whose day it is", () => {
+	afterEach(() => jest.useRealTimers());
+
+	it("searches and answers by the person's date when UTC is already tomorrow", async () => {
+		jest.useFakeTimers({ now: new Date("2026-11-29T00:43:00Z") });
+		webSearch._clearCache();
+		const out = await webSearch.buildContext("ECU score today", { audience: "adult", timeZone: "America/New_York" });
+		expect(llm.search.mock.calls.at(-1)[0]).toContain("Saturday, November 28, 2026, 7:43 PM");
+		expect(out.block).toContain("For them it is Saturday, November 28, 2026");
 	});
 });

@@ -25,6 +25,7 @@
  * doesn't say so.
  */
 const llm = require("./llm");
+const clock = require("./clock");
 
 // A search plus its summary takes a few seconds. Past this the reply goes
 // ahead without it rather than leaving the person waiting. Opening a named
@@ -114,13 +115,24 @@ function withTimeout(promise, ms) {
 	]).finally(() => clearTimeout(timer));
 }
 
+/**
+ * "Saturday, November 28, 2026, 7:48 PM" where they are. The search runs on
+ * UTC: asked at 7:43 PM Eastern, it called that afternoon's game "yesterday",
+ * and she took its Sunday over her own Saturday (2026-11-28).
+ */
+function localNow(timeZone) {
+	const n = clock.describeNow(new Date(), timeZone || undefined);
+	return `${n.weekday}, ${n.date}, ${n.time}`;
+}
+
 /** The prompt block for a search result. Sources are numbered so she can attribute them. */
-function formatBlock(result) {
+function formatBlock(result, { timeZone } = {}) {
 	const lines = [
 		"# From the web (you searched this just now)",
 		"You looked this up a moment ago. For facts about the world, use it and let it overrule what you remember.",
 		"It knows nothing about this person: when it's about a different event, team or place than their own calendar",
 		"or plans show (\"the games\" were their kids' games, not a pro team's), go with theirs, or ask which they mean.",
+		`For them it is ${localNow(timeZone)}. That never changes because of a search: pages and search results often count "today" and "yesterday" from another time zone, so go by the actual dates.`,
 		"Where it doesn't settle the question, say so rather than filling the gap. Mention a source by name when it matters (\"according to Reuters\");",
 		"the links are shown under your reply, so never read out a URL.",
 		"",
@@ -137,19 +149,22 @@ function formatBlock(result) {
  * Search for `message` and return { block, sources } for the prompt and the
  * reply, or null (not an adult, nothing found, or the search failed).
  */
-async function buildContext(message, { audience } = {}) {
+async function buildContext(message, { audience, timeZone } = {}) {
 	if (audience !== "adult") return null;
 	const query = typeof message === "string" ? message.trim().slice(0, 1000) : "";
 	if (!query) return null;
 
-	const key = query.toLowerCase();
+	const local = localNow(timeZone);
+	// "today" is part of the question, so an answer isn't reused past midnight.
+	const key = `${local.split(", ").slice(0, 3).join(" ")}|${query.toLowerCase()}`;
+	const asked = `${query}\n\n(It is now ${local} here; "today" and "yesterday" mean by that date.)`;
 	const urls = pagesIn(query);
 	let result = recalled(key);
 	if (!result) {
 		try {
 			const out = urls.length
-				? await withTimeout(llm.search(query, { audience, urls }), PAGE_TIMEOUT_MS)
-				: await withTimeout(llm.search(query, { audience }), TIMEOUT_MS);
+				? await withTimeout(llm.search(asked, { audience, urls }), PAGE_TIMEOUT_MS)
+				: await withTimeout(llm.search(asked, { audience }), TIMEOUT_MS);
 			if (!out?.text) return null;
 			result = { text: out.text, sources: (out.sources || []).slice(0, MAX_SOURCES) };
 			remember(key, result);
@@ -158,7 +173,7 @@ async function buildContext(message, { audience } = {}) {
 			return null;
 		}
 	}
-	return { block: formatBlock(result), sources: result.sources };
+	return { block: formatBlock(result, { timeZone }), sources: result.sources };
 }
 
 module.exports = {
