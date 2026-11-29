@@ -44,7 +44,11 @@ router.post("/session", async (req, res) => {
 	try {
 		const found = await sessionFor(req, res);
 		if (!found) return;
-		const out = await live.start(found.session, found.profileId, { timeZone: timeZoneOf(req) });
+		const out = await live.start(found.session, found.profileId, {
+			timeZone: timeZoneOf(req),
+			// This client plays recorded "let me check" clips itself (an older one doesn't).
+			fillers: req.body?.fillers === true,
+		});
 		res.set("Cache-Control", "no-store");
 		res.json(out);
 	} catch (err) {
@@ -59,7 +63,10 @@ router.post("/tool", async (req, res) => {
 		const found = await sessionFor(req, res);
 		if (!found) return;
 		const name = req.body?.name;
-		if (name === live.TOOL) return res.json(await live.lookUp(found.profileId, req.body?.args, { timeZone: timeZoneOf(req) }));
+		if (name === live.TOOL) {
+			const phoneLocation = typeof req.body?.location === "string" ? req.body.location : undefined;
+			return res.json(await live.lookUp(found.profileId, req.body?.args, { timeZone: timeZoneOf(req), phoneLocation }));
+		}
 		// Their spoken request is the approval; `heard` is what they said this turn.
 		if (name === live.ACT) {
 			const heard = typeof req.body?.heard === "string" ? req.body.heard : "";

@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-11-28 — Live conversation: English only, recorded lines ("I'll check your calendar", "Hmm", "Still looking") fill any wait instantly, "where are we" uses this phone's own position and says what's blocking it instead of reading an old one, and older chat messages load again. `live-conversation.md`, `hands-free.md` (status: partial)
+
 - 2026-11-28 — Lists and trackers as data: ask Athena to keep a Christmas list (or any list) and she starts it, names who she knows should be on it and asks who else, fills ideas from memories and person-page interests plus a few of her own, and shows it as a Home card; each person's page lists their ideas with Keep, a status, remove with undo, Tell me more and Add an idea; changes from chat go through five new actions; lists with an end date archive themselves. Needs migration 0130 — `collections.md` (status: partial)
 
 - 2026-11-24 — I Spy rotates Thomas, Skylar and Athena through four spying turns each across twelve rounds; both non-spies alternate guesses under server enforcement, child spies judge both guessers, and kids alternate supplying Athena's photos, and photo submission says Send to Group. Athena starts with silly detective jokes and becomes more focused across the game, with jokes separate from real guesses. Finished games retain their celebration screen. Not deployed yet — `kid-base.md` (status: partial)

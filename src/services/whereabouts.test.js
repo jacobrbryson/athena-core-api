@@ -97,3 +97,36 @@ describe("buildContext", () => {
 		expect(fix).not.toHaveBeenCalled();
 	});
 });
+
+describe("what the phone already said (live conversation)", () => {
+	const OLD = [[{ latitude: FIELD.latitude, longitude: FIELD.longitude, accuracy_m: 10, age_min: 1 }]];
+
+	test("sent: uses the sample that just arrived, without asking the phone", async () => {
+		db.query.mockResolvedValue(OLD);
+		const fix = jest.fn();
+		const block = await whereabouts.buildContext(1, "", { audience: "adult", force: true, fix, now: NOW, phone: "sent" });
+		expect(fix).not.toHaveBeenCalled();
+		expect(block).toMatch(/answered just now/);
+	});
+
+	test("no permission: no wait, and says what would fix it", async () => {
+		db.query.mockResolvedValue([[]]);
+		const fix = jest.fn();
+		const block = await whereabouts.buildContext(1, "", { audience: "adult", force: true, fix, now: NOW, phone: "background_only" });
+		expect(fix).not.toHaveBeenCalled();
+		expect(block).toMatch(/Allow all the time/);
+	});
+
+	test("an unknown word from the phone is ignored and the phone is asked as usual", async () => {
+		const fix = jest.fn(async () => FIELD);
+		await whereabouts.buildContext(1, "", { audience: "adult", force: true, fix, now: NOW, phone: "constructor" });
+		expect(fix).toHaveBeenCalled();
+	});
+
+	test("a position older than the retention window isn't read", async () => {
+		db.query.mockResolvedValue([[]]);
+		await whereabouts.buildContext(1, "", { audience: "adult", force: true, fix: async () => null, now: NOW });
+		const sql = db.query.mock.calls.find(([q]) => /athena_location_sample/.test(q))[0];
+		expect(sql).toMatch(/retention_days/);
+	});
+});

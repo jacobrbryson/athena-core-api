@@ -56,13 +56,20 @@ const MOVING_MPS = 6;
 
 const HEADER = "# Where their phone is (just asked it)";
 
-/** The newest position the phone ever sent that's still kept, with its age. */
+/**
+ * The newest position the phone sent within the person's retention, with its
+ * age. Filtered here as well as purged: the purge runs when a new sample
+ * arrives, so a phone that stopped sending left its last one behind (read out
+ * 32 days later, 2026-11-28).
+ */
 async function lastSeen(profileId) {
 	const [rows] = await pool.query(
 		`SELECT latitude, longitude, accuracy_m, TIMESTAMPDIFF(MINUTE, observed_at, NOW()) AS age_min
 		 FROM athena_location_sample WHERE profile_id = ?
+		   AND observed_at >= NOW() - INTERVAL COALESCE(
+		     (SELECT retention_days FROM athena_location_pref WHERE profile_id = ? LIMIT 1), 2) DAY
 		 ORDER BY observed_at DESC LIMIT 1`,
-		[profileId]
+		[profileId, profileId]
 	);
 	const row = rows[0];
 	if (!row) return null;
@@ -173,6 +180,22 @@ function ago(minutes) {
 	return `about ${Math.round(hours / 24)} days ago`;
 }
 
+/** A sample this recent, when the phone says it just sent one, is where they are. */
+const SENT_FRESH_MIN = 5;
+
+/**
+ * Why the phone couldn't send a position, when the phone itself said (a live
+ * conversation on Android). Anything else it says is ignored.
+ */
+const PHONE_WHY = {
+	no_permission:
+		"Android isn't letting Athena use this phone's location. To fix it: Settings → Apps → Athena → Permissions → Location → Allow all the time.",
+	background_only:
+		"Android only lets Athena use this phone's location while the app is on the screen. To fix it: Settings → Apps → Athena → Permissions → Location → Allow all the time.",
+	off: "Location is switched off on the phone. Turning it on in quick settings fixes it.",
+	no_fix: "The phone tried but couldn't work out where it is (indoors or no signal).",
+};
+
 function eventLine(e) {
 	const where = e.location ? ` at ${e.location}` : "";
 	const whose = e.calendar ? ` (on the ${e.calendar} calendar)` : "";
@@ -187,13 +210,26 @@ function eventLine(e) {
  * Grounding for "where am I?" / "where's my phone?". Null when the message is
  * neither or the person isn't an adult. Never throws.
  */
-async function buildContext(profileId, message, { audience, force = false, fix = travel.currentFix, now = Date.now() } = {}) {
+async function buildContext(profileId, message, { audience, force = false, fix = travel.currentFix, now = Date.now(), phone = null } = {}) {
 	// `force`: the fast guess (services/toolIntent) heard a location question
 	// the patterns above missed — "what town is this?". Still adults only.
 	if (!profileId || audience !== "adult" || !(force || matches(message))) return null;
 	try {
-		const fresh = await fix(profileId).catch(() => null);
-		const point = fresh || (await lastSeen(profileId).catch(() => null));
+		// `phone`: what the phone already did about it before asking (live, on
+		// Android). "sent" means the sample is in, so there's no silent push to
+		// wait nine seconds on; a reason means no push would get one either.
+		const why = typeof phone === "string" && Object.hasOwn(PHONE_WHY, phone) ? PHONE_WHY[phone] : null;
+		let last = null;
+		let fresh = null;
+		if (phone === "sent") {
+			last = await lastSeen(profileId).catch(() => null);
+			if (last && last.ageMinutes <= SENT_FRESH_MIN) fresh = last;
+		}
+		if (!fresh && !why) fresh = await fix(profileId).catch(() => null);
+		const point = fresh || last || (await lastSeen(profileId).catch(() => null));
+		if (!point && why) {
+			return [HEADER, "", `- No position. ${why}`, "", "Say you couldn't get it and, in a few words, what would fix it. Don't guess where they are."].join("\n");
+		}
 		if (!point) {
 			return [
 				HEADER,
@@ -207,6 +243,7 @@ async function buildContext(profileId, message, { audience, force = false, fix =
 		const lines = [HEADER, ""];
 		if (fresh) lines.push("- The phone answered just now.");
 		else lines.push(`- The phone didn't answer. The last position it sent was ${ago(point.ageMinutes)} — this is where it was, not necessarily where it is.`);
+		if (why) lines.push(`- ${why}`);
 		if (point.accuracyMeters) lines.push(`- Accurate to about ${Math.round(point.accuracyMeters * 3.28084)} feet.`);
 		if (fresh && point.speedMps >= MOVING_MPS) {
 			lines.push(`- It's moving at about ${Math.round(point.speedMps * 2.23694)} mph — they're probably driving or riding, not at the place below.`);

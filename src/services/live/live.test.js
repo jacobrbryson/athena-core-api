@@ -272,3 +272,37 @@ test("a child's session is refused even though everything was read in parallel",
 	await expect(live.start(SESSION, 7)).rejects.toMatchObject({ status: 403 });
 	expect(gemini.liveToken).not.toHaveBeenCalled();
 });
+
+describe("2026-11-28 phone session: language, fillers, location", () => {
+	const systemOf = () => gemini.liveToken.mock.calls[0][0].config.systemInstruction.parts[0].text;
+
+	test("English only, whatever she thinks she heard", async () => {
+		await live.start(SESSION, 7);
+		expect(systemOf()).toMatch(/ALWAYS SPEAK ENGLISH/);
+	});
+
+	test("a client with recorded fillers is told not to announce lookups; an older one still is", async () => {
+		await live.start(SESSION, 7, { fillers: true });
+		const { config } = gemini.liveToken.mock.calls[0][0];
+		expect(config.systemInstruction.parts[0].text).toMatch(/Call it straight away/);
+		expect(JSON.stringify(config.tools)).not.toMatch(/Say a few words first/);
+		gemini.liveToken.mockClear();
+		await live.start(SESSION, 7);
+		expect(systemOf()).toMatch(/Say a few natural words/);
+		expect(JSON.stringify(gemini.liveToken.mock.calls[0][0].config.tools)).toMatch(/Say a few words first/);
+	});
+
+	test("what the phone said about its location reaches whereabouts", async () => {
+		location.getPref.mockResolvedValue({ enabled: true });
+		needs.clean.mockReturnValue([]);
+		whereabouts.buildContext.mockResolvedValue("# Where");
+		await live.lookUp(7, { needs: [{ source: "location" }] }, { phoneLocation: "background_only" });
+		expect(whereabouts.buildContext).toHaveBeenCalledWith(7, "", { audience: "adult", force: true, phone: "background_only" });
+		location.getPref.mockResolvedValue({ enabled: false });
+	});
+
+	test("a report's labels are checked per field", () => {
+		expect(live.cleanReport({ location: "background_only", endedBy: "quiet", fillers: 3 })).toEqual({ location: "background_only", endedBy: "quiet", fillers: 3 });
+		expect(live.cleanReport({ location: "quiet", endedBy: "sent" })).toEqual({});
+	});
+});

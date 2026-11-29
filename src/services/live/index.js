@@ -20,8 +20,8 @@
  *   turn, and memory extraction runs on it afterwards, so history, recall and
  *   the nightly review keep working.
  *
- * Nothing here can act in the world: there is no action tool yet. Actions
- * will come back as proposals through the action layer, never as a direct path.
+ * Acting goes through the action layer (`act` below): nothing here reaches a
+ * connector directly.
  *
  * Adults only. A child's session gets the old conversation mode, which keeps
  * its own safety prompts.
@@ -76,13 +76,14 @@ function docFor(id) {
  * NON_BLOCKING: she keeps talking ("let me look…") while it runs, and the
  * result is given to her when she's finished her sentence (WHEN_IDLE).
  */
-function lookUpTool(ids) {
+function lookUpTool(ids, fillers = false) {
 	return {
 		name: TOOL,
 		behavior: "NON_BLOCKING",
 		description:
 			"Read something from the person's own world (their calendar, inbox, WHOOP, the weather somewhere, the web) before answering. " +
-			"Use it whenever a good answer depends on something you haven't been told. Say a few words first, like \"let me check\", then call it.",
+			"Use it whenever a good answer depends on something you haven't been told." +
+			(fillers ? "" : " Say a few words first, like \"let me check\", then call it."),
 		parameters: {
 			type: "OBJECT",
 			properties: {
@@ -138,13 +139,15 @@ function endTool() {
 	};
 }
 
-function actionsBlock(available) {
+function actionsBlock(available, fillers = false) {
 	if (!available?.length) return null;
 	const lines = [
 		"# Doing things for them",
 		`When they ask you to do something below, do it with ${ACT}: their asking out loud IS their approval. Don't ask "want me to…?" for something they just asked for.`,
 		"Only do what they asked. If what they want is unclear — which day, which person — ask first, then do it once they've said.",
-		"Say what you're doing as you do it (\"adding it now\"), then tell them it's done once the result comes back. If it fails, say so plainly.",
+		fillers
+			? "Do it straight away, without announcing it: they hear a recorded \"On it\" in your voice. Tell them it's done once the result comes back. If it fails, say so plainly."
+			: "Say what you're doing as you do it (\"adding it now\"), then tell them it's done once the result comes back. If it fails, say so plainly.",
 		"Something you'd suggest yourself that they haven't asked for: offer it, and do it only once they say yes.",
 		"",
 	];
@@ -195,13 +198,23 @@ function memoryBlock(memories) {
 	return ["# What you know about them (durable facts)", ...memories.map((m) => `- (${m.category}) ${m.key}: ${m.value}`)].join("\n");
 }
 
+/**
+ * English only (owner, 2026-11-28: "Can you never respond in another language
+ * other than English?"). Live picks its language from what it thinks it heard,
+ * so a misheard word turned whole replies Spanish or French; the API's
+ * languageCode doesn't change that (tried), this rule does.
+ */
+const ENGLISH =
+	"- ALWAYS SPEAK ENGLISH. Respond unmistakably in English to everything, whatever language you think you heard, earlier replies in another language included. What sounds like a foreign word is usually a misheard English one or someone nearby: if it makes no sense, say you didn't catch it. You can explain or translate a foreign word when asked, but you never carry on the conversation in another language, even if asked to.";
+
 /** Her instructions for a spoken conversation. Exported for the tests. */
-function systemText({ firstName, timeZone, memories, history, ids, capabilities, actions = null }) {
+function systemText({ firstName, timeZone, memories, history, ids, capabilities, actions = null, fillers = false }) {
 	return [
 		CORE_MISSION,
 		`You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking with them OUT LOUD, in real time, in your own voice. ${nowLine(timeZone)}`,
 		[
 			"# How you talk",
+			ENGLISH,
 			"- Warm, sharp, curious, and a little dry. You have opinions and share them. You notice things. You remember.",
 			"- This is a spoken conversation. Say as much as the moment needs — a quick aside gets a quick reply, a real question or a story gets room — with the most useful thing first.",
 			"- They can cut in at any moment, so you never need to hold back for fear of running long. Don't front-load caveats or save the point for the end.",
@@ -219,7 +232,9 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 					"# Looking things up",
 					`You have one tool, ${TOOL}. Use it before answering whenever a good answer depends on something you haven't been told — don't guess, and don't answer about something else.`,
 					"Their own world comes before the web: if \"the game\" or \"tonight\" could be on their calendar, check the calendar first.",
-					"Say a few natural words before you call it (\"let me look\", \"one sec\"), so they aren't left in silence.",
+					fillers
+						? "Call it straight away, without saying anything first: they hear a recorded \"I'll check your calendar\" or \"let me look that up\" in your voice the moment you do. Don't announce it yourself, and start your answer with what you found."
+						: "Say a few natural words before you call it (\"let me look\", \"one sec\"), so they aren't left in silence.",
 					"If a lookup fails or comes back empty, say plainly what you couldn't get.",
 					"What you can read:",
 					...ids.map((id) => `- ${docFor(id)}`),
@@ -234,9 +249,9 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 }
 
 /** The locked Live config for one person's session. */
-function liveConfig(text, ids, actionIds = []) {
+function liveConfig(text, ids, actionIds = [], { fillers = false } = {}) {
 	const declarations = [
-		...(ids.length ? [lookUpTool(ids)] : []),
+		...(ids.length ? [lookUpTool(ids, fillers)] : []),
 		...(actionIds.length ? [actTool(actionIds)] : []),
 		endTool(),
 	];
@@ -267,7 +282,7 @@ async function firstNameOf(profileId) {
  * Start a Live session for `profileId` in `session`. Returns the token the
  * page connects with, or throws an error carrying `status`.
  */
-async function start(session, profileId, { timeZone } = {}) {
+async function start(session, profileId, { timeZone, fillers = false } = {}) {
 	if (!profileId) throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
 	// Everything read at once, the audience check included (2026-11-28: the
 	// start took 2.4 s); nothing is minted until the audience check passes.
@@ -291,11 +306,11 @@ async function start(session, profileId, { timeZone } = {}) {
 		}
 	})();
 	const text = systemText({
-		firstName, timeZone, memories, history: historyBlock(messages), ids, capabilities, actions: actionsBlock(available),
+		firstName, timeZone, memories, history: historyBlock(messages), ids, capabilities, actions: actionsBlock(available, fillers), fillers,
 	});
 	const actionIds = available.map((a) => a.id);
 	ms.prompt = Date.now() - t0;
-	const { token, expiresAt } = await gemini.liveToken({ model: MODEL, config: liveConfig(text, ids, actionIds) });
+	const { token, expiresAt } = await gemini.liveToken({ model: MODEL, config: liveConfig(text, ids, actionIds, { fillers }) });
 	ms.token = Date.now() - t0;
 	// Cumulative ms per stage, no words: where a slow start went.
 	console.info("[live] start timings", JSON.stringify({ ...ms, promptChars: text.length }));
@@ -349,7 +364,7 @@ async function act(session, profileId, raw, { heard } = {}) {
  * Run one `look_up` call. `raw` is model output: needs.clean drops anything
  * unknown, unavailable or over the per-round cap before anything is read.
  */
-async function lookUp(profileId, raw, { timeZone } = {}) {
+async function lookUp(profileId, raw, { timeZone, phoneLocation } = {}) {
 	const ids = await sourcesFor(profileId);
 	const asked = Array.isArray(raw?.needs) ? raw.needs : [];
 	const wantsLocation = ids.includes(LOCATION) && asked.some((n) => n?.source === LOCATION);
@@ -360,7 +375,7 @@ async function lookUp(profileId, raw, { timeZone } = {}) {
 			? needs.fetch(profileId, wanted, { audience: "adult", timeZone: isZone(timeZone) ? timeZone : undefined })
 			: { blocks: [], sources: [] },
 		wantsLocation
-			? require("../whereabouts").buildContext(profileId, "", { audience: "adult", force: true }).catch(() => null)
+			? require("../whereabouts").buildContext(profileId, "", { audience: "adult", force: true, phone: phoneLocation }).catch(() => null)
 			: null,
 	]);
 	const blocks = [...got.blocks, ...(here ? [here] : wantsLocation ? ["# Where they are\nThe phone didn't give a location. Say you couldn't get it."] : [])];
@@ -434,10 +449,13 @@ async function saveTurn(session, profileId, { heard, said, interrupted = false }
 const REPORT_FIELDS = {
 	durationMs: "number", connectMs: "number", bufferedMs: "number", callPath: "boolean",
 	turns: "number", interruptions: "number", gateOpens: "number", reconnects: "number",
-	lookups: "number", actions: "number", endedBy: "label", echoMean: "number", echoMax: "number",
+	lookups: "number", actions: "number", fillers: "number", location: "label", endedBy: "label", echoMean: "number", echoMax: "number",
 	micMaxWhileSpeaking: "number", firstSoundMs: "numbers", voiceFilter: "number",
 };
-const ENDED_BY = new Set(["goodbye", "quiet", "stopped", "connect failed", "error"]);
+const LABELS = {
+	endedBy: new Set(["goodbye", "quiet", "stopped", "connect failed", "error"]),
+	location: new Set(["sent", "refused", "no_permission", "background_only", "off", "no_fix"]),
+};
 
 /** A phone report, reduced to known fields with sane values (it is client input). */
 function cleanReport(raw) {
@@ -447,7 +465,7 @@ function cleanReport(raw) {
 		const v = raw[key];
 		if (kind === "number" && Number.isFinite(v)) out[key] = Math.max(-1, Math.min(Math.round(v * 100) / 100, 1e8));
 		else if (kind === "boolean" && typeof v === "boolean") out[key] = v;
-		else if (kind === "label" && ENDED_BY.has(v)) out[key] = v;
+		else if (kind === "label" && LABELS[key].has(v)) out[key] = v;
 		else if (kind === "numbers" && Array.isArray(v)) out[key] = v.filter(Number.isFinite).slice(0, 50).map((n) => Math.round(n));
 	}
 	return out;

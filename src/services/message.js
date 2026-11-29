@@ -117,7 +117,7 @@ async function getMessages(sessionId, viewerProfileId = null, { before = null, t
        FROM message m
        WHERE m.session_id = ?${viewer !== null ? ` AND ${VISIBLE_TO_VIEWER_SQL}` : ""}
          AND (m.private_profile_id IS NULL OR m.private_profile_id = ${viewer !== null ? "?" : "NULL"})
-         ${before ? "AND (m.created_at, m.uuid) < (SELECT cursor.created_at, cursor.uuid FROM message cursor WHERE cursor.session_id = ? AND cursor.uuid = ? LIMIT 1)" : ""}
+         ${before ? "AND (m.created_at, m.uuid) < (SELECT prior.created_at, prior.uuid FROM message prior WHERE prior.session_id = ? AND prior.uuid = ? LIMIT 1)" : ""}
          ${thread ? "AND (m.uuid = ? OR m.reply_to_uuid = ?)" : ""}
        ORDER BY m.created_at DESC, m.uuid DESC LIMIT 100
      ) r ORDER BY r.created_at ASC, r.uuid ASC;`,

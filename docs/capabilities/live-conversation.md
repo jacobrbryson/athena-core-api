@@ -19,9 +19,14 @@ speaking and I stop straight away, so you can say "wait" or change the subject.
 While we talk I can look things up for you: your calendar, your inbox, WHOOP,
 your live heart rate if it's on, where you are right now (with location
 context on), the weather somewhere, the web, and the home cameras if you're
-allowed to see them. I only read what you've connected. I'll
-say "one sec" or "let me look" and keep talking while I check, then tell you
-what I found. I can check several things at once.
+allowed to see them. I only read what you've connected. You hear "I'll check
+your calendar" or "let me look that up" the moment I start, "still looking" if
+it's slow, and then what I found. If an answer is slow to come you hear "hmm".
+Those lines are recordings of my own voice, so they play straight away. I can
+check several things at once.
+
+I only speak English here, even if I think I heard another language. I can
+tell you what a foreign word means, but I won't switch.
 
 I can also do things you ask for while we talk: add to your calendar, send
 something, set the thermostat — whatever I can normally do for you. Telling me
@@ -65,6 +70,9 @@ you say goodbye or after ten seconds with nobody talking.
 - **I'm too quiet or too loud on the phone:** during a live conversation my
   voice follows the phone-call volume, not the media volume. Press the volume
   buttons while I'm talking.
+- **I can't tell where you are:** if Android won't give me your location, I say
+  so and why. Usually it's Settings → Apps → Athena → Permissions → Location →
+  **Allow all the time**. I don't use a position older than you let me keep.
 - **I answered something you didn't say:** I misheard. The grey caption shows
   what I heard; just correct me.
 
@@ -103,6 +111,15 @@ you say goodbye or after ten seconds with nobody talking.
   whitelisted by `cleanReport`; start-up stages → `[live] start timings`)
   (adult profile that owns or was admitted to the session; Guardian
   tokens refused).
+- Fillers: `../../../companion/src/athena/voice/live-fillers.json` (recorded by
+  `make-live-fillers.mjs`), played by `liveFillers.ts` and natively by
+  `LiveFillers.java` from the same bundled file; `fillers: true` on
+  `/live/session` tells her not to announce lookups herself. "Hmm" at 1.8 s
+  with no answer, "still" at 5 s of lookup, none within 1.2 s of her speaking.
+- English only: `ENGLISH` in `src/services/live/index.js` (owner, 2026-11-28);
+  `speechConfig.languageCode` was tried and does nothing. Location: the phone
+  posts its sample before the lookup and sends `location` (sent / refused /
+  no_permission / background_only / off / no_fix) → `whereabouts` `phone`.
 - Frontend: `../../../companion/src/athena/liveConversation.ts` (raw WebSocket to
   `BidiGenerateContentConstrained` v1alpha, 16 kHz mic worklet, 24 kHz playback,
   interruption, reconnect on `goAway`, idle stop), `useLiveConversation.ts`, menu

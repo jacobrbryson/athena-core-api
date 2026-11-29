@@ -22,6 +22,8 @@ pauses while we talk. It ends when you say goodbye or "that's all", or after ten
 seconds with nobody talking, and then I go back to waiting for my name. While
 we talk I can look things up and do things you ask for — asking is approving.
 With **Only my voice** on, I only do things when it's your voice asking.
+While I look something up or think you hear "I'll check your calendar", "hmm"
+or "still looking" straight away; those are recordings kept in the app.
 "Athena, skip" and the other music words still work instantly, without a
 conversation.
 
