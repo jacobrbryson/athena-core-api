@@ -16,7 +16,7 @@ On your Android phone I can press YouTube Music's own buttons for you:
 ("skip this", "pause the music") and I'll do it once you approve it, or right
 away if you've given me a standing "yes" for it.
 
-**Instantly, hands-free.** With hands-free on, say "Athena, skip" (or "pause",
+**Instantly, hands-free.** With hands-free on, say "Hey Athena, skip" (or "pause",
 "back", "louder", "quieter", "resume") and, as long as you've ticked **"Do this
 without asking me each time"** for music, the phone presses the button the
 moment it hears you — no waiting on the internet, so it works on a run or in

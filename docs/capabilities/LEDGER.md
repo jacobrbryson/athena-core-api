@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-11-30 — Hands-free on Android wakes on "Hey Athena" instead of "Athena", so talking about her no longer sets her off; the phone needs the new APK — `hands-free.md`, `live-conversation.md`, `youtube-music.md` (status: partial)
+
 - 2026-11-28 — Birthdays: ask when someone's birthday is in chat or live conversation, from the family profiles and Google Contacts; and web searches go by your own date, so an evening search no longer makes her think it's tomorrow — `birthdays.md`, `live-conversation.md` (status: live)
 
 - 2026-11-28 — Live conversation: English only, recorded lines ("I'll check your calendar", "Hmm", "Still looking") fill any wait instantly, "where are we" uses this phone's own position and says what's blocking it instead of reading an old one, and older chat messages load again. `live-conversation.md`, `hands-free.md` (status: partial)

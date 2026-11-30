@@ -2,7 +2,7 @@
 id: live-conversation
 title: Live conversation
 summary: Talk with me in real time — I answer in about a second, you can cut in, and I can look things up and do what you ask while we talk.
-where: Chat → … input menu → Live conversation (beta, desktop browsers); on Android, say "Athena" with hands-free on
+where: Chat → … input menu → Live conversation (beta, desktop browsers); on Android, say "Hey Athena" with hands-free on
 status: partial
 surfaces: [companion]
 audiences: [adult]
@@ -54,7 +54,7 @@ indicator, turns it off. It also turns off when you switch to another tab, or
 after two quiet minutes.
 
 On the Android app, with hands-free on (Phone & car → Hands-free), saying
-"Athena" starts a live conversation, even with the screen off. It ends when
+"Hey Athena" starts a live conversation, even with the screen off. It ends when
 you say goodbye or after ten seconds with nobody talking.
 
 ## When it doesn't work

@@ -1,7 +1,7 @@
 ---
 id: hands-free
 title: Hands-free on your phone
-summary: On the Android app you can say my name and just talk — screen off, phone in a pocket — and I answer out loud.
+summary: On the Android app you can say "Hey Athena" and just talk — screen off, phone in a pocket — and I answer out loud.
 where: the ⋯ menu (top right) → Phone & car → Hands-free (Android app only)
 status: partial
 surfaces: [companion]
@@ -12,19 +12,22 @@ triggers: [hands free, hands-free, wake word, hey athena, say your name, always 
 ## What I can do
 
 In the Android app you can turn on hands-free. Then you just talk to me —
-"Athena, what time is it?" in one breath works, or say "Athena", wait for the
+"Hey Athena, what time is it?" in one breath works, or say "Hey Athena", wait for the
 chime, and then ask. The screen can be off and the phone in your pocket.
 
-Saying my name starts a live conversation — you can start talking right after
+My name on its own doesn't wake me, so you can talk about me without setting me
+off — it has to be "Hey Athena".
+
+Saying "Hey Athena" starts a live conversation — you can start talking right after
 the chime, I'll catch it while I connect — and we just talk, back and forth,
-without saying my name again, and you can cut in while I'm talking. Your music
+without saying it again, and you can cut in while I'm talking. Your music
 pauses while we talk. It ends when you say goodbye or "that's all", or after ten
-seconds with nobody talking, and then I go back to waiting for my name. While
+seconds with nobody talking, and then I go back to waiting for "Hey Athena". While
 we talk I can look things up and do things you ask for — asking is approving.
 With **Only my voice** on, I only do things when it's your voice asking.
 While I look something up or think you hear "I'll check your calendar", "hmm"
 or "still looking" straight away; those are recordings kept in the app.
-"Athena, skip" and the other music words still work instantly, without a
+"Hey Athena, skip" and the other music words still work instantly, without a
 conversation.
 
 It's built for being on the move — a run, a ride — so I talk, I don't show:
@@ -37,7 +40,7 @@ before gets "Let me think back.", and a question that needs several lookups
 gets "Just a moment." The first time a particular line comes up it's silent while the
 phone saves my voice for it; after that it plays instantly.
 
-Listening for my name happens on the phone: until it hears my name nothing is
+Listening for "Hey Athena" happens on the phone: until it hears that, nothing is
 sent anywhere. Once it does, the live conversation sends what the microphone
 hears, as sound, to Google (Gemini Live), until the conversation ends.
 
@@ -50,7 +53,7 @@ keep listening.
 ## Where to find it
 
 In the Android app: the **⋯ menu** → **Phone & car** → **Hands-free** →
-**Listen for "Athena"**. Android asks for the microphone the first time (and on
+**Listen for "Hey Athena"**. Android asks for the microphone the first time (and on
 newer phones for notifications, so the listening sign can show). Stop it with
 **Stop listening** in the same place, or from the notification.
 
@@ -59,8 +62,9 @@ same conversation.
 
 ## When it doesn't work
 
-- **It doesn't react to my name.** Wind, heavy breathing and loud music make it
-  harder; a quieter moment or earbuds with a mic help. Saying my name on its own
+- **It doesn't react.** It needs "Hey Athena" — "Athena" alone or
+  a long pause after "hey" isn't enough. Wind, heavy breathing and loud music make it
+  harder; a quieter moment or earbuds with a mic help. Saying "Hey Athena" on its own
   and waiting for the chime is the most reliable way.
 - **It heard me but didn't answer.** Signal on a trail drops; a low tone means
   I couldn't reach the server in time. I'm still listening — ask again when
@@ -73,6 +77,8 @@ same conversation.
 
 ## Limits
 
+- Something that sounds very close to "Hey Athena" can still wake me.
+- Needs the 2026-11-30 app or newer; older ones still wake on "Athena".
 - Android app only — not the website, not iPhone.
 - When you say it all in one breath, the question is transcribed by the
   smaller offline model, which gets more wrong than the phone's own recogniser.
@@ -108,8 +114,8 @@ same conversation.
   in `athena_hands_free` switches back to the old turn-by-turn path.
 
 - Native: `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/HandsFreeService.java`
-  (microphone foreground service: energy gate → Vosk grammar `athena`/`hey athena`
-  at conf ≥ 0.75; the utterance is buffered, so "athena <request>" in one breath is re-transcribed free-form and split after the last "athena" (≥ 2 words, else chime → Android on-device `SpeechRecognizer`, else Vosk free-form). A failed turn plays NACK and keeps listening; only sign-out/stop ends it. `enabled` pref + `resumeIfEnabled()` in DashboardActivity.onResume restarts it; PARTIAL_WAKE_LOCK while running;
+  (microphone foreground service: energy gate → Vosk grammar `WAKE_GRAMMAR`:
+  "hey athena" plus decoys; `heardName` needs "hey" ≤ 0.8 s before "athena" at conf ≥ 0.75, 0.55 over music; the utterance is buffered, so "hey athena <request>" in one breath is re-transcribed free-form and split after the last "athena" (≥ 2 words, else chime → Android on-device `SpeechRecognizer`, else Vosk free-form). A failed turn plays NACK and keeps listening; only sign-out/stop ends it. `enabled` pref + `resumeIfEnabled()` in DashboardActivity.onResume restarts it; PARTIAL_WAKE_LOCK while running;
   never a cloud recogniser) and `HandsFreeClient.java` (the chat's own
   `POST /api/v1/message`, poll `GET /api/v1/message`, `POST /api/v1/speech`, with the
   WebView's `companion_session` cookie — no new route or credential).
@@ -130,5 +136,7 @@ same conversation.
 - Reply voice: the reply is split by `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/SpeechChunks.java` (a port of companion's `speechChunks.ts`), the first part cut to its opening clause when the first sentence runs past 70 characters, every part fetched from `/speech` at once (`voiceFetches`, 4 threads), and she starts on the first; `AthenaVoice.playParts` plays them as one AudioTrack stream under one audio-focus request, so music stays ducked between sentences. The first part failing fails the turn (NACK); a later part failing is skipped. Turn timing `voice` is the first part ready.
 - Prompt: `companion.handsFree` in `parseMessageContext` (`src/controllers/message.js`)
   → the HANDS-FREE rule in `buildAdultCompanionPrompt()`.
-- Wake test (09-29, Windows SAPI voices, clean audio): 6/6 "Athena" phrases hit,
+- "Hey Athena" test (11-30, desktop Vosk, the APK's model, SAPI voices, clean): 60/60 hits; false wakes on
+  a hard sound-alike set 33/180 vs 114/180 for the old "Athena" rule, bare "Athena" sentences among them. Real voices untested.
+- Old wake test (09-29, Windows SAPI voices, clean audio): 6/6 "Athena" phrases hit,
   0/10 negatives incl. "Arizona", "arena", "tuna", "Anthony and Tina". Real wind is untested.
