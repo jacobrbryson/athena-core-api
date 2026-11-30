@@ -103,7 +103,9 @@ function hoursText(hours) {
  * no comparisons, one line each, and a line is left out when there's nothing
  * to say. Owner asked for it "as short and direct as possible".
  *   weather:  "High 54°, rain from around 3 PM" | null
- *   personal: { sleep: { asleepHours, hrv, rhr } | null, meeting: { at, title } | null, due: [string] } | null
+ *   personal: { sleep: { asleepHours, hrv, rhr } | null, meeting: { at, title } | null, due: [string], soon: [string] } | null
+ * "Soon" is the next few days' deadlines (owner, 2026-11-28), so a
+ * registration is heard about before the morning it lapses.
  */
 function morningPersonal({ weather = null, personal = null, clock }) {
 	const lines = [];
@@ -115,6 +117,7 @@ function morningPersonal({ weather = null, personal = null, clock }) {
 	if (weather) lines.push(`${capital(weather)}.`);
 	if (personal?.meeting) lines.push(`First meeting ${clock(personal.meeting.at)}, ${personal.meeting.title}.`);
 	if (personal?.due?.length) lines.push(`Due today: ${personal.due.join(", ")}.`);
+	if (personal?.soon?.length) lines.push(`Soon: ${personal.soon.join(", ")}.`);
 	return lines;
 }
 
@@ -147,4 +150,17 @@ function macroLine(food) {
 	return off.length ? `Food: ${off.join(", ")}.` : "Food on target.";
 }
 
-module.exports = { eveningText, morningText, morningPersonal, macroLine, join };
+/**
+ * The evening report's look at tomorrow (owner, 2026-11-28), one line:
+ * "Tomorrow: 8:30 AM Standup and 3 more. Due: Truck inspection." Null when
+ * nothing is on it or nothing could be read; it never claims a free day.
+ */
+function tomorrowLine(tomorrow, clock) {
+	if (!tomorrow) return null;
+	const bits = [];
+	if (tomorrow.first) bits.push(`Tomorrow: ${clock(tomorrow.first.at)} ${tomorrow.first.title}${tomorrow.more ? ` and ${tomorrow.more} more` : ""}.`);
+	if (tomorrow.due?.length) bits.push(`${tomorrow.first ? "Due" : "Due tomorrow"}: ${tomorrow.due.join(", ")}.`);
+	return bits.length ? bits.join(" ") : null;
+}
+
+module.exports = { tomorrowLine, eveningText, morningText, morningPersonal, macroLine, join };

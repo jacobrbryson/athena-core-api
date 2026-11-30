@@ -495,9 +495,9 @@ function createEngine(overrides = {}) {
 			const u = results.find((r) => r.check === "patio_umbrella" && r.subject);
 			const words = reports.eveningText({ garage, umbrella: u ? { name: nameOf("patio_umbrella", u.subject), status: u.status, reason: u.reason } : null, risk, tonight });
 			const evening = async (profileId) => {
-				const food = await Promise.resolve(deps.personal.evening(profileId, { now: deps.now(), timeZone: tzOf(all) })).catch(() => null);
-				const line = reports.macroLine(food);
-				return line ? [line] : [];
+				const tz = tzOf(all);
+				const own = await Promise.resolve(deps.personal.evening(profileId, { now: deps.now(), timeZone: tz })).catch(() => null);
+				return [reports.macroLine(own?.food), reports.tomorrowLine(own?.tomorrow, (d) => protocols.clockIn(d, tz))].filter(Boolean);
 			};
 			const deliveries = await sendReport(proto, run, { kind: "evening", ...words, personalize: evening, deferred, now: deps.now(), simulated });
 			report = { kind: "evening", text: words.text, deliveries };

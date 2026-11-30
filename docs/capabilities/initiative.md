@@ -1,12 +1,12 @@
 ---
 id: initiative
 title: Speaking first
-summary: I can start a conversation — when something's about to begin, when two things clash, when your day looks heavier than you slept — within limits you set.
+summary: I can start a conversation — when something's about to begin, it's time to leave, or two things clash — within limits you set.
 where: the ⋯ menu (top right) → Initiative
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [speak first, unprompted, remind me, nudge, notify, notification, interrupt, tell me when, let me know when, quiet hours, initiative, without me asking, heads up]
+triggers: [speak first, unprompted, remind me, nudge, notify, notification, interrupt, tell me when, let me know when, quiet hours, time to leave, leave by, initiative, without me asking, heads up]
 ---
 
 ## What I can do
@@ -19,6 +19,10 @@ If you turn it on, I'll say something when there's a real reason to:
   on your calendar — early enough to move, late enough to matter. A flight on a
   shared calendar is not treated as your travel, and I cannot tell whether
   anyone missed a flight from a calendar entry.
+- **Time to leave.** For something on your calendar with an address, I work out
+  the drive with traffic and tell you about twelve minutes before you'd need to
+  go. With location sharing on I ask your phone where it is, only as the time
+  gets near; otherwise it's from home. If you're already there I say nothing.
 - **Two things clash.** When one event runs into the next, and there's still
   time to do something about it.
 - **A thermostat went offline.** If you've linked Google Nest, I tell you
@@ -122,9 +126,9 @@ each one landed.
   triggered — the rules are narrow on purpose. It can also be that your daily
   limit is set to *never*, or it's inside your quiet hours. The Initiative
   panel shows both.
-- **I mentioned something too late to be useful.** I look every few minutes
-  rather than continuously, so a "starts soon" can arrive a minute or two
-  later than ideal. I won't say it at all if it's already too late to act on.
+- **I mentioned something too late to be useful.** I look once an hour,
+  and at the exact moments I've booked for your calendar in between. Something
+  added to your calendar after that, for within the hour, can be missed. I won't say it at all if it's already too late to act on.
 - **I said nothing about a clash you found yourself.** I only raise a clash
   more than an hour ahead. Closer than that, telling you is just stress.
 - **You didn't see something until much later.** If you don't open me, it
@@ -132,6 +136,9 @@ each one landed.
 
 ## Limits
 
+- **Time to leave is driving only**, for things starting within four hours and
+  drives under three hours. A location Google can't find, or a video link, is
+  skipped. If you're much farther away than home is, I can be late.
 - **Quiet hours delay me, they don't silence me.** Anything I notice inside
   that window is waiting for you when it ends — except a freeze risk, which
   comes straight through. The exception is something
@@ -184,8 +191,15 @@ each one landed.
 - Budget + evaluator: `src/services/initiative/index.js` — opt-in, quiet
   hours, daily cap, 90-minute spacing, per-trigger cooldown, per-occurrence
   dedupe. Every one fails closed.
-- Job: `src/jobs/initiative.js` (`npm run initiative`, `--dry-run` says which
-  limit would have stopped her). Schedule ~every 10 minutes.
+- What runs it (2026-11-28): `src/services/initiative/schedule.js`. The hourly
+  athena-incidents job calls `POST /internal/initiative/pass`
+  (`src/controllers/initiativePass.js`, Guardian dispatch's caller check), and
+  each pass books Cloud Tasks for the looks before the next hour. Nest and
+  camera webhooks still run a pass at once. `src/jobs/initiative.js` is for a
+  terminal (`--dry-run`); it was never deployed.
+- Leave-by: `src/services/leaveBy.js` (drive via `travel.driveBetween`, phone via
+  `travel.currentFix`). Tests: `src/services/leaveBy.test.js`,
+  `src/services/initiative/schedule.test.js`.
 - Routes: `src/routes/initiative.js` → `src/controllers/initiative.js`.
   `GET /api/v1/initiative`, `/pending` (marks delivered), `PUT /pref`,
   `POST /:uuid/react`, `POST|DELETE /mute/:triggerId`.

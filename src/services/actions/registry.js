@@ -1641,6 +1641,42 @@ const ACTIONS = [
 		},
 	},
 
+	// Food log (services/foodLog.js), added on the owner's instruction
+	// 2026-11-28: log food by talking. The same write the Health page makes,
+	// to the person's own log only. Names are matched to their own foods or
+	// looked up when it runs; a number from the model is never accepted.
+	{
+		id: "log_food",
+		label: "Log food",
+		provider: null,
+		consentType: "action_authority",
+		// Every entry can be edited or removed on the Health page.
+		reversible: true,
+		// Several times a day, their own record only; the person grants it themselves.
+		standing: true,
+		describe:
+			"Log what the person says THEY ate or drank to their food log: \"log my usual breakfast\", " +
+			'"I had two eggs and toast", "put down a protein shake". Only when they ask you to log it or ' +
+			"are plainly reporting a meal for their log, never because food came up.",
+		alternatives: "To change or remove something already logged, send them to the Health page's Today list.",
+		params: {
+			foods:
+				"The foods, up to 6. Use the exact name of one of their starred or recent foods when that is what they mean, " +
+				'otherwise their own words with the amount ("two scrambled eggs", "large Big Mac meal"). Repeat a name to log it twice. Never include calories or macros. Required.',
+			food_day: 'Optional. "today" (default), "yesterday", or YYYY-MM-DD up to 7 days back.',
+			food_again: "true only when they say it's another one of something already logged (\"another coffee\"). Omit otherwise.",
+		},
+
+		async normalize(raw = {}, ctx = {}) {
+			if (!ctx.profileId) throw invalid("A food log needs a person");
+			return require("../foodLog").resolve(ctx.profileId, raw);
+		},
+
+		summarize: (p) => require("../foodLog").summarize(p),
+		sameAs: (earlier, params) => require("../foodLog").sameAs(earlier, params),
+		execute: (profileId, params) => require("../foodLog").log(profileId, params),
+	},
+
 	// -------------------------------------------------------------------
 	// Email triage (services/emailTriage.js). Proposed either from the
 	// email-triage panel directly (routes/email.js calling actions.propose
@@ -3513,6 +3549,8 @@ const PARAM_TYPES = {
 	session_made_progress: { type: "boolean" },
 	session_step_done: { type: "boolean" },
 	feeling_better: { type: "boolean" },
+	foods: { type: "array", items: { type: "string" } },
+	food_again: { type: "boolean" },
 	email_triage_uuids: { type: "array", items: { type: "string" } },
 	// Collections (owner-authorized 2026-11-28).
 	collection_per_person: { type: "boolean" },

@@ -693,6 +693,55 @@ TRIGGERS.push({
 	},
 });
 
+TRIGGERS.push({
+	id: "leave_by",
+	label: "Time to leave",
+	// Added on the owner's instruction (2026-11-28): "leave by" from the real
+	// drive instead of a flat 10 to 25 minutes before. The drive, traffic and
+	// "already there" are services/leaveBy.js; the phone is asked where it is
+	// only near the time, and only with location sharing on. Opt-in, mutes,
+	// dedupe and quiet hours as always.
+	sources: ["google_calendar"],
+	urgency: "high",
+	ttlMs: 60 * MINUTE,
+	describe: "Tell me when it's time to leave for something on my calendar, from the drive right now.",
+
+	async evaluate(profileId, { now = new Date(), preview = false } = {}) {
+		const out = await require("../leaveBy").due(profileId, { now, ask: !preview });
+		if (!out) return null;
+		return {
+			dedupeKey: `leave:${out.hits.map((h) => h.key).sort().join(",")}`,
+			// Not worth saying once the last of them has started.
+			ttlMs: Math.max(MINUTE, Math.min(60 * MINUTE, Math.max(...out.hits.map((h) => new Date(h.event.start) - now)))),
+			facts: {
+				events: out.hits.map((h) => ({
+					title: h.event.title || "something",
+					at: clockTime(h.event.start, out.zone),
+					place: h.place.name,
+					drive_minutes: h.minutes,
+					leave_at: clockTime(new Date(h.leaveAt).toISOString(), out.zone),
+					leave_now: h.leaveAt <= now.getTime(),
+					from: h.from,
+					located: h.located,
+					calendar: h.event.calendar || null,
+					shared: !!h.event.shared,
+				})),
+			},
+		};
+	},
+
+	brief(f) {
+		return f.events
+			.map(
+				(e) =>
+					`"${e.title}" ${e.shared ? `on the ${e.calendar || "shared"} calendar ` : ""}starts at ${e.at} at ${e.place}. ` +
+					`The drive is about ${e.drive_minutes} minutes right now from ${e.from === "here" ? "where their phone is" : `home${e.located ? "" : " (their phone didn't say where they are, so say it's from home)"}`}; ` +
+					(e.leave_now ? "they would need to leave now." : `leaving by ${e.leave_at} gets them there with a few minutes to spare.`)
+			)
+			.join(" ");
+	},
+});
+
 const BY_ID = new Map(TRIGGERS.map((t) => [t.id, t]));
 
 /** The descriptor, or null. A null must be treated as "do not fire". */

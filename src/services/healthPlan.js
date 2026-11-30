@@ -335,6 +335,30 @@ async function saveFavorite(profileId, body = {}) {
 	return (await favorites(profileId)).find((f) => sameFood(f.label, food.label)) || null;
 }
 
+/** Edit a starred food. False when it isn't theirs; its barcode stays with it. */
+async function updateFavorite(profileId, uuid, body = {}) {
+	const [rows] = await pool.query(`SELECT id, barcode FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
+	if (!rows.length) return false;
+	const food = foodOf({ ...body, barcode: rows[0].barcode });
+	try {
+		await pool.query(
+			`UPDATE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, serving = ? WHERE id = ? AND profile_id = ?`,
+			[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, food.serving, rows[0].id, profileId],
+		);
+	} catch (err) {
+		if (err.code === "ER_DUP_ENTRY") throw badRequest("You already have a favorite with that name.");
+		throw err;
+	}
+	return true;
+}
+
+/** A starred food's picture, painted once per food name (provisions.dishImage). Null when it isn't theirs. */
+async function favoriteImage(profileId, uuid) {
+	const [rows] = await pool.query(`SELECT label FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
+	if (!rows.length) return null;
+	return require("./provisions").dishImage(rows[0].label);
+}
+
 async function removeFavorite(profileId, uuid) {
 	const [result] = await pool.query(`DELETE FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
 	return result.affectedRows > 0;
@@ -375,6 +399,63 @@ async function nutrition(profileId, { today } = {}) {
 	});
 	const recent = await recentFoods(profileId, starred);
 	return { date: day, entries: todays, totals: totalsOf(todays), days, favorites: starred, recent };
+}
+
+const HISTORY_MAX_DAYS = 92;
+const FOOD_FIELDS = ["calories", "protein_g", "carbs_g", "fat_g"];
+/** Food, not just water: a day of only water isn't a day of logged food. */
+const isFood = (e) => FOOD_FIELDS.some((f) => e[f] !== null);
+
+/** Days in a row with food logged, ending today, or yesterday while today is still empty. `dates` is newest first. */
+function streakOf(dates, day) {
+	const have = new Set(dates);
+	let at = have.has(day) ? day : addDays(day, -1);
+	let n = 0;
+	while (have.has(at)) {
+		n += 1;
+		at = addDays(at, -1);
+	}
+	return n;
+}
+
+/**
+ * The Nutrition page's read: today's log, the targets, and each of the `days`
+ * full days before today plus today (oldest first), with every entry in them
+ * (newest first). The page slices its ranges out of this one answer.
+ */
+async function history(profileId, { today, days = HISTORY_MAX_DAYS } = {}) {
+	const day = dayOr(today);
+	const span = Math.min(HISTORY_MAX_DAYS, Math.max(7, Math.trunc(Number(days)) || HISTORY_MAX_DAYS));
+	const from = addDays(day, -span);
+	const [food, tgt, [rows], [dates]] = await Promise.all([
+		nutrition(profileId, { today: day }),
+		targets(profileId),
+		pool.query(
+			`SELECT uuid, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, source, serving, barcode, created_at FROM nutrition_entry
+			 WHERE profile_id = ? AND deleted_at IS NULL AND eaten_on BETWEEN ? AND ? ORDER BY eaten_on, id`,
+			[profileId, from, day],
+		),
+		pool.query(
+			`SELECT DISTINCT eaten_on FROM nutrition_entry
+			 WHERE profile_id = ? AND deleted_at IS NULL AND eaten_on <= ? AND COALESCE(calories, protein_g, carbs_g, fat_g) IS NOT NULL
+			 ORDER BY eaten_on DESC LIMIT 1000`,
+			[profileId, day],
+		),
+	]);
+	const starred = new Map(food.favorites.map((f) => [f.label.trim().toLowerCase(), f.uuid]));
+	const entries = rows.map(entryOf).map((e) => ({ ...e, favorite: starred.get(e.label.trim().toLowerCase()) || null }));
+	const byDay = new Map();
+	for (const e of entries) byDay.set(e.eaten_on, [...(byDay.get(e.eaten_on) || []), e]);
+	return {
+		today: day, targets: tgt, nutrition: food,
+		days: Array.from({ length: span + 1 }, (_, i) => {
+			const date = addDays(from, i);
+			const those = byDay.get(date) || [];
+			return { date, logged: those.some(isFood), totals: totalsOf(those) };
+		}),
+		entries: entries.reverse(),
+		streak: streakOf(dates.map((r) => ymd(r.eaten_on)), day),
+	};
 }
 
 /**
@@ -477,14 +558,18 @@ async function buildContext(profileId, { message, audience, force = false, today
 		if (tgt?.target_weight_low_kg) lines.push(`Target weight: ${Math.round(tgt.target_weight_low_kg * 2.20462)}${tgt.target_weight_high_kg ? `–${Math.round(tgt.target_weight_high_kg * 2.20462)}` : ""} lb.`);
 	}
 	if (!lines.length) return null;
-	lines.push("They set the program, targets and food log up on the Health page; Athena can read them but cannot change them from chat.");
+	const studied = await require("./research/fuel").promptLine(profileId, message);
+	if (studied) lines.push(studied);
+	const names = [...(food?.favorites || []), ...(food?.recent || [])].slice(0, 30).map((f) => `"${f.label}"`);
+	if (names.length) lines.push(`Their starred and recent foods, by exact name (for log_food): ${names.join(", ")}.`);
+	lines.push("They set the program and targets up on the Health page. Athena can log food with the log_food action when it is offered; she cannot change the program, the targets or an entry already logged.");
 	return lines.join("\n");
 }
 
 module.exports = {
 	KINDS, KIND_SPORTS, program, saveProgram, endProgram, markSession,
-	targets, saveTargets, nutrition, addEntry, updateEntry, removeEntry, overview,
-	favorites, recentFoods, saveFavorite, removeFavorite, logFavorite, ENTRY,
+	targets, saveTargets, nutrition, history, addEntry, updateEntry, removeEntry, overview,
+	favorites, recentFoods, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, ENTRY,
 	matches, buildContext,
-	_test: { weekdayOf, mondayOf, addDays, totalsOf },
+	_test: { weekdayOf, mondayOf, addDays, totalsOf, streakOf },
 };

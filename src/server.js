@@ -29,6 +29,9 @@ app.post('/internal/trading/tick', express.json({ limit: '4kb' }), require('./co
 app.post('/internal/guardian-missions/tick', express.json({ limit: '4kb' }), require('./controllers/guardianMissions').tick);
 // One background pass of a company PR review (Cloud Tasks), same caller check.
 app.post('/internal/workspace-review/pass', express.json({ limit: '4kb' }), require('./controllers/workspaceReviews').pass);
+// The initiative pass: hourly from the incidents job and at booked moments
+// from Cloud Tasks (services/initiative/schedule.js), same caller check.
+app.post('/internal/initiative/pass', express.json({ limit: '4kb' }), require('./controllers/initiativePass').pass);
 // Image-bearing routes (photo memories, camera keyframes, project photos) get a larger body
 // limit; everything else keeps the 100kb default. body-parser skips a body
 // that is already parsed, so the global parser below is a no-op for these.

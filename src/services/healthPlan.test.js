@@ -149,6 +149,55 @@ test('a favorite logs one serving only for its owner', async () => {
   expect(e).toMatchObject({ label: 'Shake', calories: 200, protein_g: 40, serving: '1 scoop', source: 'favorite' });
 });
 
+test('editing a favorite is the caller\'s own, keeps its barcode and refuses a taken name', async () => {
+  db.query.mockResolvedValueOnce([[]]);
+  await expect(healthPlan.updateFavorite(42, 'not-mine', { label: 'X', calories: 1 })).resolves.toBe(false);
+  expect(db.query.mock.calls[0][1]).toEqual(['not-mine', 42]);
+  db.query.mockReset();
+  db.query.mockResolvedValueOnce([[{ id: 5, barcode: '012345678' }]]).mockResolvedValueOnce([{}]);
+  await expect(healthPlan.updateFavorite(42, 'mine', { label: 'Oats', calories: 300, serving: '1 bowl' })).resolves.toBe(true);
+  expect(db.query.mock.calls[1][1]).toEqual(['Oats', 300, null, null, null, null, '1 bowl', 5, 42]);
+  db.query.mockReset();
+  db.query.mockResolvedValueOnce([[{ id: 5, barcode: null }]]).mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' }));
+  await expect(healthPlan.updateFavorite(42, 'mine', { label: 'Shake', calories: 300 })).rejects.toThrow('already have a favorite');
+});
+
+test('a favorite\'s picture is only for its owner', async () => {
+  db.query.mockResolvedValueOnce([[]]);
+  await expect(healthPlan.favoriteImage(42, 'not-mine')).resolves.toBeNull();
+  expect(db.query).toHaveBeenCalledTimes(1);
+});
+
+test('the streak counts back from today, or yesterday while today is empty', () => {
+  const { streakOf } = healthPlan._test;
+  expect(streakOf(['2026-10-13', '2026-10-12', '2026-10-10'], '2026-10-13')).toBe(2);
+  expect(streakOf(['2026-10-12', '2026-10-11'], '2026-10-13')).toBe(2);
+  expect(streakOf(['2026-10-11'], '2026-10-13')).toBe(0);
+  expect(streakOf([], '2026-10-13')).toBe(0);
+});
+
+test('history covers the full days before today plus today, and water alone isn\'t a logged day', async () => {
+  const row = (uuid, eaten_on, label, calories, water_oz = null) => ({ uuid, eaten_on, label, calories, protein_g: null, carbs_g: null, fat_g: null, water_oz, created_at: new Date() });
+  db.query.mockImplementation(async (sql) => {
+    if (/FROM nutrition_target/.test(sql)) return [[]];
+    if (/FROM nutrition_favorite/.test(sql)) return [[{ uuid: 'fav-1', label: 'Eggs', calories: 300 }]];
+    if (/SELECT DISTINCT/.test(sql)) return [[{ eaten_on: '2026-10-12' }]];
+    if (/BETWEEN/.test(sql)) return [[row('w', '2026-10-11', 'Water', null, 16), row('a', '2026-10-12', 'eggs', 300)]];
+    return [[]];
+  });
+  const h = await healthPlan.history(42, { today: '2026-10-13', days: 7 });
+  expect(h.days).toHaveLength(8);
+  expect([h.days[0].date, h.days[7].date]).toEqual(['2026-10-06', '2026-10-13']);
+  expect(h.days.filter(d => d.logged).map(d => d.date)).toEqual(['2026-10-12']);
+  expect(h.days[5].totals.water_oz).toBe(16);
+  expect(h.entries.map(e => [e.uuid, e.favorite])).toEqual([['a', 'fav-1'], ['w', null]]);
+  expect(h.streak).toBe(1);
+  expect(h.targets).toBeNull();
+  // Every read is the caller's own rows.
+  for (const [, params] of db.query.mock.calls) expect(params[0]).toBe(42);
+  db.query.mockReset();
+});
+
 test('targets reject an upside-down weight range', async () => {
   await expect(healthPlan.saveTargets(42, { target_weight_low_kg: 91, target_weight_high_kg: 88 })).rejects.toThrow('low end');
   await expect(healthPlan.saveTargets(42, { protein_g: 5000 })).rejects.toThrow('protein g');

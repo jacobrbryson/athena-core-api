@@ -55,15 +55,31 @@ async function firstMeetingOf(profileId, now, timeZone) {
 
 const VEHICLE_DATES = { registration_due: "registration", inspection_due: "inspection", insurance_due: "insurance", service_due: "service" };
 
-/** Everything due exactly today, across the person's own sources. Each source is optional. */
-async function dueTodayOf(profileId, now, timeZone) {
-	const today = dayIn(now, timeZone);
-	const mmdd = today.slice(5);
+const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+const weekday = (day) => new Intl.DateTimeFormat("en-US", { timeZone: "UTC", weekday: "short" }).format(new Date(`${day}T12:00:00Z`));
+
+/**
+ * Everything due from `from` to `to` (YYYY-MM-DD, inclusive), across the
+ * person's own sources, as { day, label, kind }. Each source is optional and
+ * one that can't be read leaves its items out. `kind` is "deadline" for what
+ * is worth several days' notice (a vehicle date, a tax payment, a project
+ * step, a birthday) and "task" for to-dos that only matter on the day.
+ */
+async function dueBetween(profileId, from, to) {
+	const within = (day) => typeof day === "string" && day >= from && day <= to;
+	const days = [];
+	for (let day = from; day <= to; day = addDays(day, 1)) days.push(day);
 	const sources = [
-		// Jira issues with today's due date that aren't done.
+		// Jira issues that aren't done.
 		async () => {
 			const { issues } = await require("../connectors/work").jira(profileId);
-			return issues.filter((i) => i.due === today && i.statusCategory !== "done").map((i) => `${i.key} ${i.title}`);
+			return issues.filter((i) => within(i.due) && i.statusCategory !== "done").map((i) => ({ day: i.due, kind: "task", label: `${i.key} ${i.title}` }));
+		},
+		// Open Google Tasks with a due date.
+		async () => {
+			if (!(await linked(profileId, "google_tasks"))) return [];
+			const { tasks } = await require("../connectors/googleTasks").collectTasks(profileId);
+			return tasks.filter((t) => !t.done && within(t.due)).map((t) => ({ day: t.due, kind: "task", label: t.title }));
 		},
 		// Vehicle registration, inspection, insurance and service dates.
 		async () => {
@@ -72,21 +88,21 @@ async function dueTodayOf(profileId, now, timeZone) {
 				`SELECT name, ${cols.map((c) => `DATE_FORMAT(${c}, '%Y-%m-%d') AS ${c}`).join(", ")} FROM athena_property_vehicle WHERE profile_id = ?`,
 				[profileId]
 			);
-			return rows.flatMap((r) => cols.filter((c) => r[c] === today).map((c) => `${r.name || "Vehicle"} ${VEHICLE_DATES[c]}`));
+			return rows.flatMap((r) => cols.filter((c) => within(r[c])).map((c) => ({ day: r[c], kind: "deadline", label: `${r.name || "Vehicle"} ${VEHICLE_DATES[c]}` })));
 		},
 		// Unpaid tax installments.
 		async () => {
 			const taxes = await require("../billRecords").listTaxes(profileId);
-			return taxes.flatMap((t) => t.installments.filter((i) => i.dueOn === today && !i.paidOn).map(() => `${t.vehicleName ? `${t.vehicleName} ` : ""}${t.kind === "vehicle" ? "vehicle" : "property"} tax payment`));
+			return taxes.flatMap((t) => t.installments.filter((i) => within(i.dueOn) && !i.paidOn).map((i) => ({ day: i.dueOn, kind: "deadline", label: `${t.vehicleName ? `${t.vehicleName} ` : ""}${t.kind === "vehicle" ? "vehicle" : "property"} tax payment` })));
 		},
-		// Project steps due today that aren't finished.
+		// Project steps that aren't finished.
 		async () => {
 			const [rows] = await pool.query(
-				`SELECT s.title FROM athena_project_step s JOIN athena_project p ON p.id = s.project_id
-				 WHERE p.profile_id = ? AND s.due_on = ? AND s.status NOT IN ('done', 'skipped') ORDER BY s.id LIMIT 5`,
-				[profileId, today]
+				`SELECT s.title, DATE_FORMAT(s.due_on, '%Y-%m-%d') AS day FROM athena_project_step s JOIN athena_project p ON p.id = s.project_id
+				 WHERE p.profile_id = ? AND s.due_on BETWEEN ? AND ? AND s.status NOT IN ('done', 'skipped') ORDER BY s.due_on, s.id`,
+				[profileId, from, to]
 			);
-			return rows.map((r) => r.title);
+			return rows.map((r) => ({ day: r.day, kind: "deadline", label: r.title }));
 		},
 		// Birthdays: the family's children and the people linked to a Google Contact.
 		async () => {
@@ -94,22 +110,58 @@ async function dueTodayOf(profileId, now, timeZone) {
 			const people = [...children.map((c) => ({ name: c.name, birthday: c.birthday })), ...links.filter((l) => l.card).map((l) => ({ name: l.name, birthday: l.card.birthday }))];
 			const seen = new Set();
 			return people
-				.filter((p) => p.name && typeof p.birthday === "string" && p.birthday.slice(-5) === mmdd && !seen.has(p.name) && seen.add(p.name))
-				.map((p) => `${p.name}'s birthday`);
+				.map((p) => ({ name: p.name, day: typeof p.birthday === "string" ? days.find((d) => d.slice(5) === p.birthday.slice(-5)) : null }))
+				.filter((p) => p.name && p.day && !seen.has(p.name) && seen.add(p.name))
+				.map((p) => ({ day: p.day, kind: "deadline", label: `${p.name}'s birthday` }));
 		},
 	];
 	const lists = await Promise.all(sources.map((fn) => quiet(fn())));
-	return lists.flatMap((l) => l || []).slice(0, 6);
+	return lists.flatMap((l) => l || []);
+}
+
+const MAX_DUE = 6;
+const MAX_SOON = 4;
+/** How many days ahead a deadline is worth mentioning. */
+const NOTICE_DAYS = 3;
+
+/** The first `max` of a list, saying how many more there were. */
+const capped = (items, max) => (items.length > max ? [...items.slice(0, max), `${items.length - max} more`] : items);
+
+/** What's due today, and the deadlines in the few days after. */
+async function dueOf(profileId, now, timeZone) {
+	const today = dayIn(now, timeZone);
+	const all = await dueBetween(profileId, today, addDays(today, NOTICE_DAYS));
+	const soon = all.filter((d) => d.day > today && d.kind === "deadline").sort((a, b) => a.day.localeCompare(b.day));
+	return {
+		due: capped(all.filter((d) => d.day === today).map((d) => d.label), MAX_DUE),
+		soon: capped(soon.map((d) => `${d.label} ${weekday(d.day)}`), MAX_SOON),
+	};
 }
 
 /** The personal lines of the morning report for one adult. */
 async function morning(profileId, { now = new Date(), timeZone }) {
-	const [sleep, meeting, due] = await Promise.all([quiet(sleepOf(profileId, now)), quiet(firstMeetingOf(profileId, now, timeZone)), quiet(dueTodayOf(profileId, now, timeZone))]);
-	return { sleep, meeting, due: due || [] };
+	const [sleep, meeting, due] = await Promise.all([quiet(sleepOf(profileId, now)), quiet(firstMeetingOf(profileId, now, timeZone)), quiet(dueOf(profileId, now, timeZone))]);
+	return { sleep, meeting, due: due?.due || [], soon: due?.soon || [] };
 }
 
-/** Today's food log against the person's targets, for the evening report. Null when no targets are set. */
-async function evening(profileId, { now = new Date(), timeZone }) {
+/** Tomorrow in one look: the first timed event, how many follow it, and what's due. */
+async function tomorrowOf(profileId, now, timeZone) {
+	const day = addDays(dayIn(now, timeZone), 1);
+	const timed = async () => {
+		if (!(await linked(profileId, "google_calendar"))) return [];
+		const { events } = await require("../connectors/googleCalendar").collectEvents(profileId, { days: 2, maxResults: 50, cap: 50 });
+		return (events || [])
+			.filter((e) => !e.allDay && e.start && dayIn(new Date(e.start), timeZone) === day && e.status !== "cancelled")
+			.sort((a, b) => new Date(a.start) - new Date(b.start));
+	};
+	const [events, due] = await Promise.all([quiet(timed()), quiet(dueBetween(profileId, day, day))]);
+	const first = events?.[0] ? { at: new Date(events[0].start), title: events[0].title } : null;
+	const items = capped((due || []).map((d) => d.label), MAX_DUE);
+	return first || items.length ? { first, more: Math.max(0, (events?.length || 0) - 1), due: items } : null;
+}
+
+/** Today's food log against the person's targets. Null when no targets are set. */
+async function foodOf(profileId, now, timeZone) {
 	const healthPlan = require("../healthPlan");
 	const targets = await healthPlan.targets(profileId);
 	if (!targets) return null;
@@ -117,4 +169,10 @@ async function evening(profileId, { now = new Date(), timeZone }) {
 	return { targets, totals: food.totals, logged: food.entries.length > 0 };
 }
 
-module.exports = { morning, evening, dayIn, _test: { sleepOf, firstMeetingOf, dueTodayOf } };
+/** The personal half of the evening report: the food log, and tomorrow. */
+async function evening(profileId, { now = new Date(), timeZone }) {
+	const [food, tomorrow] = await Promise.all([quiet(foodOf(profileId, now, timeZone)), quiet(tomorrowOf(profileId, now, timeZone))]);
+	return { food, tomorrow };
+}
+
+module.exports = { morning, evening, dayIn, _test: { sleepOf, firstMeetingOf, dueBetween, dueOf, tomorrowOf, capped } };

@@ -372,8 +372,19 @@ async function locate(profileId, query) {
 	}
 }
 
+/** The drive from a point to a place locate() found, with traffic: { miles, minutes, typicalMinutes } or null. Never throws. */
+async function driveBetween(origin, place) {
+	try {
+		const apiKey = await secrets.getSecret("GOOGLE_MAPS_API_KEY").catch(() => null);
+		return apiKey ? await drive(apiKey, origin, place) : null;
+	} catch (err) {
+		console.warn("[travel] drive failed:", err.message);
+		return null;
+	}
+}
+
 function reset() {
 	pending.clear();
 }
 
-module.exports = { matches, destinationOf, namedOrigin, followUpChoice, buildContext, currentFix, homeOf, locate, mapsPost: post, reset };
+module.exports = { matches, destinationOf, namedOrigin, followUpChoice, buildContext, currentFix, homeOf, locate, driveBetween, mapsPost: post, reset };

@@ -1,0 +1,137 @@
+/**
+ * Logging food from a conversation (the log_food action; owner, 2026-11-28).
+ *
+ * The same writes the Health page makes, reached by name. A name the person
+ * has starred or logged lately takes the numbers they already have; anything
+ * else is looked up by foodScan.describe when the action runs, exactly as
+ * "Tell Athena" does on the page. The model never supplies a number.
+ *
+ * Adult-only, like the page: resolve() refuses anyone else before a card
+ * exists.
+ */
+const pool = require("../helpers/db");
+const healthPlan = require("./healthPlan");
+const foodScan = require("./foodScan");
+
+const MAX_FOODS = 6;
+const MAX_BACK_DAYS = 7;
+const DEFAULT_ZONE = "America/New_York";
+/** "My usual breakfast" names something of theirs; it must never be looked up on the web. */
+const THEIRS = /\b(usual|regular|same (?:as|thing)|my favou?rite)\b/i;
+
+const invalid = (message) => Object.assign(new Error(message), { status: 400, code: "invalid_action_params" });
+const norm = (s) => String(s || "").trim().toLowerCase().replace(/\s+/g, " ").replace(/^(?:a|an|the|my|some)\s+/, "").replace(/^(?:usual|regular)\s+/, "");
+const NUMBERS = ["calories", "protein_g", "carbs_g", "fat_g", "water_oz", "serving"];
+
+async function zoneOf(profileId) {
+	const [rows] = await pool.query("SELECT timezone FROM athena_initiative_pref WHERE profile_id = ?", [profileId]).catch(() => [[]]);
+	return rows[0]?.timezone || DEFAULT_ZONE;
+}
+
+const dayIn = (at, timeZone) => new Intl.DateTimeFormat("en-CA", { timeZone, year: "numeric", month: "2-digit", day: "2-digit" }).format(at);
+const addDays = (day, n) => new Date(Date.parse(`${day}T12:00:00Z`) + n * 86_400_000).toISOString().slice(0, 10);
+
+/** Their own adult account. */
+async function adult(profileId) {
+	const [rows] = await pool.query("SELECT google_id FROM profile WHERE id = ?", [profileId]);
+	if (!rows[0]?.google_id) return false;
+	return (await require("./audience").audienceForProfile(profileId)) === "adult";
+}
+
+/**
+ * The food of theirs a name means: an exact name, else the only one that
+ * contains it. Starred foods win over recent ones. Null when none fits; an
+ * ambiguous name throws with the choices, so she asks instead of guessing.
+ */
+function match(name, known) {
+	const wanted = norm(name);
+	if (!wanted) return null;
+	const exact = known.find((f) => norm(f.label) === wanted);
+	if (exact) return exact;
+	// One plain word ("coffee", "eggs") describes what they had; it only means a
+	// particular food of theirs when they said it's their usual one.
+	if (!wanted.includes(" ") && !THEIRS.test(name)) return null;
+	const near = known.filter((f) => ` ${norm(f.label)} `.includes(` ${wanted} `));
+	if (near.length > 1) throw invalid(`"${name}" could be ${near.slice(0, 4).map((f) => `"${f.label}"`).join(" or ")}: ask which one`);
+	return near[0] || null;
+}
+
+/** Untrusted names in, vouched-for foods out. */
+async function resolve(profileId, raw = {}, now = new Date()) {
+	// Fails closed: a lookup that throws refuses the proposal.
+	if (!(await adult(profileId))) throw invalid("The food log is for adult accounts");
+	const names = (Array.isArray(raw.foods) ? raw.foods : [raw.foods]).map((f) => (typeof f === "string" ? f.replace(/\s+/g, " ").trim().slice(0, 200) : "")).filter((f) => f.length >= 2);
+	if (!names.length) throw invalid("Say what they ate or drank");
+	if (names.length > MAX_FOODS) throw invalid(`At most ${MAX_FOODS} foods at a time`);
+
+	const today = dayIn(now, await zoneOf(profileId));
+	let day = today;
+	const asked = typeof raw.food_day === "string" ? raw.food_day.trim().toLowerCase() : "";
+	if (asked === "yesterday") day = addDays(today, -1);
+	else if (asked && asked !== "today") {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || Number.isNaN(Date.parse(asked))) throw invalid("food_day is today, yesterday or a date, YYYY-MM-DD");
+		day = asked;
+	}
+	if (day > today) throw invalid("That day hasn't happened yet");
+	if (day < addDays(today, -MAX_BACK_DAYS)) throw invalid(`Food can be logged up to ${MAX_BACK_DAYS} days back; older days are on the Health page`);
+
+	const starred = await healthPlan.favorites(profileId);
+	const recent = await healthPlan.recentFoods(profileId, starred);
+	const known = [...starred.map((f) => ({ ...f, starred: true })), ...recent];
+	const foods = names.map((name) => {
+		const hit = match(name, known);
+		if (hit) return { label: hit.label, known: true, starred: !!hit.starred, barcode: hit.barcode || null, ...Object.fromEntries(NUMBERS.map((k) => [k, hit[k] ?? null])) };
+		if (THEIRS.test(name)) {
+			const list = known.slice(0, 12).map((f) => `"${f.label}"`).join(", ");
+			throw invalid(`Nothing they've starred or logged lately is called "${name}"${list ? `. Theirs: ${list}` : ""}. Ask what was in it`);
+		}
+		return { label: name, known: false };
+	});
+	return { foods, eaten_on: day, is_today: day === today, ...(raw.food_again === true || raw.food_again === "true" ? { again: true } : {}) };
+}
+
+function summarize(p) {
+	const one = (f) => (f.known ? `${f.label}${f.calories != null ? ` (${Math.round(f.calories)} kcal)` : ""}` : `"${f.label}" (I'll look up the numbers)`);
+	return `Log ${p.foods.map(one).join(", ")}${p.is_today ? "" : ` for ${p.eaten_on}`}`.slice(0, 500);
+}
+
+/**
+ * The same foods on the same day is the same request ("yes please" after a
+ * standing approval already logged it), unless they said it was another one.
+ */
+function sameAs(earlier, params) {
+	if (params.again) return false;
+	const key = (p) => `${p?.eaten_on}|${(p?.foods || []).map((f) => norm(f.label)).sort().join("|")}`;
+	return key(earlier) === key(params);
+}
+
+/**
+ * Write them. Known foods first: they can't miss. A food whose numbers can't
+ * be found is named in `detail` rather than failing the rest, because a failed
+ * action invites a retry that would log the others twice.
+ */
+async function log(profileId, params) {
+	const done = [];
+	const looked = [];
+	const missed = [];
+	for (const f of params.foods.filter((x) => x.known)) {
+		done.push(await healthPlan.addEntry(profileId, { ...f, eaten_on: params.eaten_on, source: f.starred ? "favorite" : "manual" }));
+	}
+	for (const f of params.foods.filter((x) => !x.known)) {
+		try {
+			const { entry } = await foodScan.describe(profileId, { text: f.label, eaten_on: params.eaten_on });
+			done.push(entry);
+			looked.push(entry);
+		} catch (err) {
+			console.warn("[foodLog] lookup failed:", err.message);
+			missed.push(f.label);
+		}
+	}
+	if (!done.length) throw Object.assign(new Error(`I couldn't find numbers for ${missed.join(", ")}. Enter it on the Health page`), { status: 422 });
+	const bits = [];
+	if (looked.length) bits.push(looked.map((e) => `${e.label}${e.calories != null ? `: ${Math.round(e.calories)} kcal` : ""}${e.protein_g != null ? `, ${Math.round(e.protein_g)} g protein` : ""}`).join("; "));
+	if (missed.length) bits.push(`Couldn't find numbers for ${missed.join(", ")}, so that isn't logged`);
+	return { ref: done[0].uuid, detail: bits.join(". ") || null };
+}
+
+module.exports = { resolve, summarize, sameAs, log, adult, zoneOf, dayIn, addDays, MAX_FOODS, _test: { match, norm } };

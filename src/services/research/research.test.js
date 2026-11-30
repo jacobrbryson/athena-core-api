@@ -93,7 +93,7 @@ describe('research registry', () => {
     credentials.status.mockResolvedValue(null);
     jest.spyOn(console, 'error').mockImplementation(() => {});
     const studies = await research.list(1);
-    expect(studies.map((s) => s.id)).toEqual(['sleep-climate', 'thermostat-setpoint', 'project-pace']);
+    expect(studies.map((s) => s.id)).toEqual(['sleep-climate', 'thermostat-setpoint', 'project-pace', 'fuel']);
     expect(studies.find((s) => s.id === 'project-pace').status).toBe('unavailable');
     expect(studies.find((s) => s.id === 'thermostat-setpoint')).toMatchObject({ status: 'needs_source' });
     expect(studies.find((s) => s.id === 'sleep-climate')).toMatchObject({ status: 'needs_source' });

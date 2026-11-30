@@ -51,6 +51,8 @@ module.exports = {
 		if (typeof today === "string" && date > today) return res.status(400).json({ success: false, message: "That day hasn't happened yet." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: date }) });
 	}),
+	/** The Nutrition page: today, the targets, and up to three months of days and entries. */
+	history: handler("load your nutrition", async (profileId, req, res) => res.json(await healthPlan.history(profileId, { today: req.query.today, days: req.query.days }))),
 	updateEntry: handler("save that", async (profileId, req, res) => {
 		if (!(await healthPlan.updateEntry(profileId, req.params.uuid, req.body || {}))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today }) });
@@ -67,6 +69,26 @@ module.exports = {
 		await healthPlan.saveFavorite(profileId, req.body || {});
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today }) });
 	}),
+	updateFavorite: handler("save that favorite", async (profileId, req, res) => {
+		if (!(await healthPlan.updateFavorite(profileId, req.params.uuid, req.body || {}))) return res.status(404).json({ success: false, message: "Not found." });
+		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today }) });
+	}),
+	/** A favorite's picture: stored, or painted on first view (a few seconds). */
+	favoriteImage: async (req, res) => {
+		const actor = await requireAdultActor(req, res);
+		if (!actor) return;
+		try {
+			const img = await healthPlan.favoriteImage(actor.profileId, req.params.uuid);
+			if (!img) return res.status(404).end();
+			res.set("Content-Type", img.mime);
+			res.set("Cache-Control", "private, max-age=604800");
+			return res.end(img.bytes);
+		} catch (err) {
+			if (err?.code === "ER_NO_SUCH_TABLE") return res.status(404).end();
+			console.warn("[healthPlan] favorite image", err?.message || err);
+			return res.status(503).end();
+		}
+	},
 	removeFavorite: handler("unstar that", async (profileId, req, res) => {
 		if (!(await healthPlan.removeFavorite(profileId, req.params.uuid))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });

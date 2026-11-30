@@ -666,7 +666,8 @@ async function diagnose(profileId, { now = new Date(), evaluate = false } = {}) 
 
 		if (evaluate && !blocking) {
 			try {
-				const hit = await trigger.evaluate(profileId, { now });
+				// A preview: reports without asking the phone where it is.
+				const hit = await trigger.evaluate(profileId, { now, preview: true });
 				report.would_fire = Boolean(hit && hit.dedupeKey);
 				// The brief, not the wording: this is the observation itself,
 				// before any model saw it, which is the thing worth checking.

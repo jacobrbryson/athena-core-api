@@ -35,7 +35,7 @@ If the phone says permission is needed, allow location for Athena in Android set
 
 ## Limits
 
-The phone doesn't track you. It sends a position only at a few moments: when you ask me where you are or how far somewhere is, when a PulsePoint call comes in, and when you arrive at a place you've set a place reminder for (see place-reminders.md). I only link you to a calendar event when the event has a location and it matches where the phone is — I won't guess an event from the place alone, and I can't know a game's score unless you tell me. Places are only as precise as the phone's fix, so in a crowded shopping center I may name the shop next door. Turning on location context does not turn on Initiative or create a notification by itself. The phone may also stop reporting when Android location services or its permission are off.
+The phone doesn't track you. It sends a position only at a few moments: when you ask me where you are or how far somewhere is, when a PulsePoint call comes in, when you arrive at a place you've set a place reminder for (see place-reminders.md), and, if Initiative is on with "Time to leave" not muted, as the time nears to leave for something on your calendar (see initiative.md). I only link you to a calendar event when the event has a location and it matches where the phone is — I won't guess an event from the place alone, and I can't know a game's score unless you tell me. Places are only as precise as the phone's fix, so in a crowded shopping center I may name the shop next door. Turning on location context does not turn on Initiative or create a notification by itself. The phone may also stop reporting when Android location services or its permission are off.
 
 ## Under the hood
 

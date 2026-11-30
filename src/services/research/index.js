@@ -1,6 +1,7 @@
 const sleepClimate = require("../sleepClimate");
 const thermostatSetpoint = require("./thermostatSetpoint");
 const projectPace = require("./projectPace");
+const fuel = require("./fuel");
 
 /**
  * Research: the person's own data, asked one question at a time
@@ -53,6 +54,16 @@ const STUDIES = [
 		unit: "steps",
 		progress: (r) => ({ have: r.have ?? 0, needed: r.needed ?? projectPace.MIN_STEPS }),
 		needs: () => "Finish a few project steps and I'll start measuring.",
+	},
+	{
+		id: "fuel",
+		title: "Food, weight & recovery",
+		question: "What calories would hold your weight, and do light days or late food show up in your recovery?",
+		sources: ["Food log", "WHOOP", "VeSync scale"],
+		run: (id, opts) => fuel.analyze(id, opts),
+		unit: "logged days",
+		progress: (r) => ({ have: r.have ?? 0, needed: r.needed ?? fuel.MIN_DAYS }),
+		needs: () => "Link WHOOP or a VeSync scale under Connected apps, with health data sharing on.",
 	},
 ];
 

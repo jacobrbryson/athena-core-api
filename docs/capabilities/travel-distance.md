@@ -28,7 +28,7 @@ Just ask me in conversation. There's nothing to switch on for distances from hom
 
 - Driving only. No walking, transit, or cycling times, and no turn-by-turn directions.
 - I can't save places to your Google Maps lists (Travel plans, Want to go, and so on). Google doesn't let any app write to them. I can give you the place's Google Maps link, and you can save it from there.
-- Asking your phone where it is takes a few seconds, so a distance question can take a moment longer than usual. I ask the phone only when you ask me something like this, and only with location sharing on.
+- Asking your phone where it is takes a few seconds, so a distance question can take a moment longer than usual. I ask the phone only when you ask me something like this or when it's nearly time to leave for a calendar event (see initiative.md), and only with location sharing on.
 - I remember which place you asked about for about fifteen minutes, long enough for you to answer "from home or from here?". After that, ask again.
 
 ## Under the hood

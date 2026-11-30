@@ -1,12 +1,12 @@
 ---
 id: research
 title: Research
-summary: I run small studies on your own data — bedroom temperature vs. sleep, thermostat setpoint vs. heating time, project pace — and say what I find.
+summary: I run small studies on your own data — bedroom temperature, heating time, project pace, food vs. weight and recovery — and say what I find.
 where: Research (left navigation)
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [research, study, studies, experiment, pattern, how fast do my projects, project pace, setpoint, heating hours, how long does the heat run, lower the thermostat, bedroom temperature]
+triggers: [research, study, studies, experiment, pattern, how fast do my projects, project pace, setpoint, heating hours, how long does the heat run, lower the thermostat, bedroom temperature, maintenance calories, calorie deficit, eating late, food and recovery]
 ---
 
 ## What I can do
@@ -16,7 +16,7 @@ a time. Each study is a plain count of your own days or nights — no model is
 guessing at the numbers — and each one says nothing until it has enough to mean
 something, then tells you how sure I am.
 
-Three studies today:
+Four studies today:
 
 - **Bedroom & sleep** — which bedroom temperature goes with your best recovery.
   Needs Google Nest and WHOOP.
@@ -26,6 +26,10 @@ Three studies today:
 - **Project pace** — how many steps a week your projects really get, and the
   date each active project would finish at its own recent pace, plus any that
   have gone quiet. Needs a few finished project steps.
+- **Food, weight & recovery** — about how many calories a day would hold your
+  weight, from what you logged and how the scale moved, and whether your
+  recovery differs after your lightest days or after food logged past 9 PM.
+  Needs your food log plus WHOOP or a VeSync scale, with health data sharing on.
 
 Every study shows how far its sample has come ("4 of 14 nights") rather than a
 percentage, because a study keeps refining after its first finding. I don't
@@ -59,6 +63,11 @@ sleep used to sit on Health; it lives here now.
 - **Project pace describes the last eight weeks.** It's not a forecast or a
   promise, and a project needs three finished steps of its own before I give
   it a date. Projects involving children are left out.
+- **The food study is only as good as the log.** A day counts only with three or
+  more foods and 1,000 calories, and the maintenance number needs two weeks of
+  weigh-ins with most days logged. I don't know when you ate, only when you
+  logged it, so food added on a later day is left out of "late". It isn't diet
+  advice.
 - **I only read.** Studies never change a thermostat or a project. If you want
   the bedroom at a temperature, ask and I'll offer a card to approve.
 - **Adults only, and yours only.** Each study uses the signed-in person's own
@@ -67,7 +76,7 @@ sleep used to sit on Health; it lives here now.
 ## Under the hood
 
 - Backend: `src/services/research/index.js` (registry and common result shape),
-  `thermostatSetpoint.js`, `projectPace.js`; Bedroom & sleep stays in
+  `thermostatSetpoint.js`, `projectPace.js`, `fuel.js` (chat line `fuel.promptLine`, from `healthPlan.buildContext`); Bedroom & sleep stays in
   `src/services/sleepClimate.js` and is wrapped by the registry.
 - Route: `GET /api/v1/research` (`src/controllers/research.js`,
   `src/routes/companion.js`); `?fresh=1` skips the studies' own caches.

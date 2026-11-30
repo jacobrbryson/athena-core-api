@@ -706,15 +706,17 @@ describe("evening and morning reports", () => {
 		expect(h.deliveries.at(-1).text).toBe("Good morning. All quiet overnight.");
 	});
 
-	test("the evening report adds each adult's food line", async () => {
+	test("the evening report adds each adult's food line and tomorrow", async () => {
 		const h = reportHarness();
 		await h.ready;
 		h.deps.personal.evening.mockImplementation(async (id) =>
-			id === 1 ? { targets: { calories: 2400, protein_g: 180 }, totals: { calories: 2300, protein_g: 120 }, logged: true } : { targets: { calories: 2000 }, totals: {}, logged: false }
+			id === 1
+				? { food: { targets: { calories: 2400, protein_g: 180 }, totals: { calories: 2300, protein_g: 120 }, logged: true }, tomorrow: { first: { at: at("2026-10-24T08:30:00-04:00"), title: "Standup" }, more: 2, due: ["Truck inspection"] } }
+				: { food: { targets: { calories: 2000 }, totals: {}, logged: false }, tomorrow: null }
 		);
 		await evening(h);
 		const text = (id) => h.deliveries.find((d) => d.profileId === id).text;
-		expect(text(1)).toMatch(/peaceful tonight\.\nFood: protein 120 of 180 g \(33% under\)\.$/);
+		expect(text(1)).toMatch(/peaceful tonight\.\nFood: protein 120 of 180 g \(33% under\)\.\nTomorrow: 8:30 AM Standup and 2 more\. Due: Truck inspection\.$/);
 		expect(text(2)).toMatch(/\nNo meals logged today\.$/);
 	});
 });
@@ -729,6 +731,17 @@ describe("report lines", () => {
 		expect(reports.macroLine({ targets, totals: {}, logged: false })).toBe("No meals logged today.");
 		expect(reports.macroLine(null)).toBeNull();
 		expect(reports.macroLine({ targets: { sleep_hours: 8 }, totals: {}, logged: true })).toBeNull();
+	});
+
+	test("tomorrow: only what was read, never a claim of a free day", () => {
+		const clock = () => "8:30 AM";
+		expect(reports.tomorrowLine(null, clock)).toBeNull();
+		expect(reports.tomorrowLine({ first: null, more: 0, due: ["Rent"] }, clock)).toBe("Due tomorrow: Rent.");
+		expect(reports.tomorrowLine({ first: { at: new Date(), title: "Dentist" }, more: 0, due: [] }, clock)).toBe("Tomorrow: 8:30 AM Dentist.");
+	});
+
+	test("soon: the next days' deadlines follow what's due today", () => {
+		expect(reports.morningPersonal({ personal: { due: ["Rent"], soon: ["Truck inspection Tue"] }, clock: () => "" })).toEqual(["Due today: Rent.", "Soon: Truck inspection Tue."]);
 	});
 
 	test("today's weather: the high and the one thing worth dressing for", async () => {

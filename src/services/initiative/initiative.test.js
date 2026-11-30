@@ -233,7 +233,7 @@ describe("evaluateProfile", () => {
 	test("a muted trigger never runs", async () => {
 		// A mute is a person's own instruction and is the one per-trigger
 		// refusal that survived the budget's removal.
-		db({ mutes: ["calendar_next_up", "calendar_conflict", "recovery_vs_day"] });
+		db({ mutes: ["calendar_next_up", "calendar_conflict", "recovery_vs_day", "leave_by"] });
 		expect(await initiative.evaluateProfile(PROFILE)).toMatchObject({ skipped: "nothing to say" });
 		expect(googleCalendar.collectEvents).not.toHaveBeenCalled();
 	});

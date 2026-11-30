@@ -170,6 +170,23 @@ async function missionPass() {
 	}
 }
 
+/**
+ * Athena's own observations (services/initiative): ask the core service, which
+ * holds every provider's credentials, for this hour's pass. It books its own
+ * looks in between. Last, because nothing after it may wait on it, and it
+ * never fails the pass.
+ */
+async function initiativePass() {
+	if (args.status || args.dryRun) return;
+	try {
+		const out = await require("../services/initiative/schedule").request();
+		if (out.ok) log(`initiative: ${out.body?.sent ?? 0} said, ${out.body?.held ?? 0} held, ${out.body?.booked ?? 0} booked${out.body?.errors ? `, ${out.body.errors} FAILED` : ""}`);
+		else log(`initiative: not delivered (${out.skipped || out.status || out.error})`);
+	} catch (error) {
+		log("initiative failed:", error.message);
+	}
+}
+
 async function pass() {
 	if (args.status) return status();
 	await reminderBackstop();
@@ -208,6 +225,7 @@ async function pass() {
 			failed = true;
 			log("pass failed:", error.message);
 		}
+		await initiativePass();
 		if (args.loop) await new Promise((r) => setTimeout(r, args.loop * 1000));
 	} while (args.loop && !args.status);
 	await pool.end().catch(() => undefined);

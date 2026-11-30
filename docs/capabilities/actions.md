@@ -38,6 +38,8 @@ Things I can propose today:
 - **Update your shared grocery list** in Google Keep: add up to ten items
   (or untick regulars) with one approval, or mark one item bought. The card
   names every item it will change. See [google-keep.md](google-keep.md).
+- **Log food** you tell me you ate, to your own food log. See
+  [training-and-nutrition.md](training-and-nutrition.md).
 - **Take a look through your camera**, when seeing would answer what we're
   talking about. See [camera.md](camera.md) — this is the one action I can do
   repeatedly on my own once you allow it, and the only one that opens something

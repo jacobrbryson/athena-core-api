@@ -2,11 +2,11 @@
 id: training-and-nutrition
 title: Training program and nutrition
 summary: I keep your weekly training program and your food log against daily targets, and read both alongside WHOOP and your scale.
-where: Health page → Training Program card (Week N of N) and Nutrition card (Today); Home → Nutrition tile in the row of numbers
+where: Health page → Training Program card (Week N of N) and Nutrition card (Today; Manage opens the Nutrition page at /health/nutrition); Home → Nutrition tile in the row of numbers
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, food log, what i ate, log food, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight]
+triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight]
 ---
 
 ## What I can do
@@ -21,7 +21,13 @@ I also keep your daily targets (calories, protein, carbs, fat, water, sleep
 and a target weight range) and what you log eating and drinking, and show
 today's totals against them as rings.
 
-You can log food four ways: tap a starred favorite or one of your recent foods
+You can log food by talking to me: "log my usual breakfast", "I had two eggs
+and toast, log it". I put it on a card with what I'll log; you approve it, or
+allow "Log food" once so I can do it straight away. Something you've starred or
+logged lately takes the numbers you already have; anything else I look up when
+it's logged. It works in chat, in live conversation and hands-free.
+
+On the Health page you can log food four ways: tap a starred favorite or one of your recent foods
 to log it again, tell me
 in a few words what you ate ("Big Mac from McDonald's"), take a picture, or
 type it in. When you tell me, I look the food up on the web — a restaurant's
@@ -33,6 +39,15 @@ food logs it straight
 away and opens it ready for you to correct or remove, because a lookup or an
 estimate can be off. Star any food in today's list (or tick "Save to favorites"
 when typing one in) and it joins your favorites.
+
+The Nutrition page (Health → Nutrition card → Manage) shows your food over the
+last 7, 14, 30 or 90 days: how often you were on target, a chart for calories,
+protein, carbs and fat, your favorites, what you logged lately, insights, your
+logging streak and the month's average. It also has the shared grocery list,
+the same one as Family → Provisions: tick things off or add to it there. You
+manage favorites there: add one from scratch or from a food you logged, edit its
+name or numbers, remove it (with Undo), or log it with one tap. Favorites get a
+picture I paint from the food's name; it isn't a photo of your plate.
 
 The Health page puts it together: my take on today from your WHOOP recovery,
 then nutrition, the program's week, progress (weight, body fat, strength and
@@ -65,7 +80,13 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   shown. Entries from
   a photo are tagged "Photo estimate", barcode lookups "Barcode", and what you
   told me "Told Athena".
-- **Targets:** the Nutrition card → "Targets" (or "Set a target" under
+- **Nutrition page:** the Nutrition card → **Manage**. Tabs: **Overview**,
+  **Log Food** (today's log on the page, with the day arrows and Add Food),
+  **Favorites** (+ logs one, the pencil edits, the bin removes; **Add favorite**
+  starts a new one; "Logged lately" stars a food), **Meals** (everything logged,
+  by day; tap one to open that day), **Targets**, and **Reports** (averages, a
+  day-by-day table, what you log most). The time range is under the title.
+- **Targets:** the Nutrition page → **Targets** tab (or "Set a target" under
   Progress).
 - **On Home:** the Nutrition tile in the row of numbers (right after Recovery & sleep) shows
   today's calories with the calorie target under it (marked with a checkered
@@ -83,6 +104,12 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - **A workout didn't tick its day** — WHOOP's sport has to match the kind:
   "Weightlifting" or "Strength Trainer" for gym, "Running" for a run. Tap the
   day to mark it yourself.
+- **The Nutrition page's score looks off** — it counts only full days before
+  today that have food logged. On target means calories within 10%, protein at
+  least 90%, carbs and fat within 20%. A day you only partly logged counts as a
+  low day.
+- **"You already have a favorite with that name"** — edit that one, or use
+  another name.
 - **The rings look empty** — I only count what you log. Nothing is read from a
   food app.
 - **"Couldn't make out a food or a barcode"** — retake it closer and in better
@@ -95,9 +122,15 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 
 ## Limits
 
-- I can read your program, targets and food log in chat, but I can't change
-  them from chat yet — logging food or editing the program happens on the
-  Health page.
+- From a conversation I can log food, up to six foods at a time and up to seven
+  days back. I can't correct or remove an entry, or change your program or
+  targets, from a conversation; that's the Health page.
+- If a food name could mean two of yours, or "my usual" matches nothing you've
+  logged, I ask instead of guessing. Say "another" to log the same thing twice
+  in a day; otherwise I treat a repeat as already done.
+- Meals aren't labelled breakfast, lunch or dinner; the Nutrition page shows the
+  time of day a food was logged. It looks back 92 days at most.
+- Editing a favorite doesn't change food already logged.
 - I don't connect to MyFitnessPal, Cronometer or any food app. Nutrition is
   looked up for a barcode (Open Food Facts) and for what you tell me (a web
   search); when the search finds nothing I estimate typical values and say so.
@@ -127,5 +160,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Food by camera: `src/services/foodScan.js` — barcode read on the phone (`BarcodeDetector`, EAN/UPC) or by the "vision" task from the photo, check digit validated, looked up at `world.openfoodfacts.org/api/v2/product/:code`; otherwise the vision task estimates the plate. Values clamped to the entry bounds; the photo is never stored. `POST /dashboard/health/nutrition/scan` (8 MB body, listed in `server.js`)
 - Tell Athena: `foodScan.describe` — `llm.search` (Google-grounded, frontier, 12 s cap; a failure falls back to an estimate) for the published nutrition, then the "json" task reads one entry's macros out of it; clamped like a scan, `source: "described"` (no migration: `source` is VARCHAR(16)). `POST /dashboard/health/nutrition/describe` (2 KB body, `{ text, eaten_on, today }`). Adults only via `requireAdultActor`.
 - Favorites + corrections (migration `0074_nutrition_favorites`: `nutrition_favorite`, `nutrition_entry.source/serving/barcode`): `GET /dashboard/health/nutrition?date=&today=` (a past day's log), `PATCH /dashboard/health/nutrition/:uuid`, `POST /dashboard/health/favorites`, `DELETE /dashboard/health/favorites/:uuid`, `POST /dashboard/health/favorites/:uuid/log`. The nutrition payload also carries `recent` (`healthPlan.recentFoods`: last 25 distinct labels, case-insensitive, not starred, from the newest 400 entries); logging one is a plain `POST /dashboard/health/nutrition` with source `manual`. An entry is starred when a favorite has its label; correcting a starred entry updates the favorite.
-- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`
+- Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
+- Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.
+- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodLog.test.js`
 - Notes: "done" from WHOOP is computed on read from `athena_workout` (via `workoutHistory.list`), never stored, so a deleted workout can't leave a stale tick. The client sends its local date (`today=`) because the server can't know the person's day. Hero image: `companion/public/assets/heart.png`.

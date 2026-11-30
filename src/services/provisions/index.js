@@ -454,20 +454,25 @@ const painting = new Map();
 async function ideaImage(profileId, uuid) {
 	const [[idea]] = await pool.query("SELECT slug, title FROM athena_meal_idea WHERE profile_id = ? AND uuid = ?", [profileId, uuid]);
 	if (!idea) throw Object.assign(new Error("Unknown idea"), { status: 404 });
-	const [[hit]] = await pool.query("SELECT mime, bytes FROM athena_meal_image WHERE slug = ?", [idea.slug]);
+	return dishImage(idea.title, idea.slug);
+}
+
+/** A picture for a dish's name, shared by meal ideas and starred foods: one per slug, ever. */
+async function dishImage(title, slug = slugOf(title)) {
+	const [[hit]] = await pool.query("SELECT mime, bytes FROM athena_meal_image WHERE slug = ?", [slug]);
 	if (hit) return { mime: hit.mime, bytes: hit.bytes };
-	if (!painting.has(idea.slug)) {
-		painting.set(idea.slug, (async () => {
-			const out = await llm.image(imagePrompt(idea.title), { size: "1024x1024", quality: "low", outputFormat: "webp" });
+	if (!painting.has(slug)) {
+		painting.set(slug, (async () => {
+			const out = await llm.image(imagePrompt(title), { size: "1024x1024", quality: "low", outputFormat: "webp" });
 			const img = out.images?.[0];
 			if (!img?.b64) throw new Error(`${out.endpointId} returned no image bytes`);
 			const mime = img.mimeType || img.mime || "image/webp";
 			const bytes = Buffer.from(img.b64, "base64");
-			await pool.query("INSERT INTO athena_meal_image (slug, mime, bytes, model) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE slug = slug", [idea.slug, mime, bytes, String(out.model || "").slice(0, 80)]);
+			await pool.query("INSERT INTO athena_meal_image (slug, mime, bytes, model) VALUES (?, ?, ?, ?) ON DUPLICATE KEY UPDATE slug = slug", [slug, mime, bytes, String(out.model || "").slice(0, 80)]);
 			return { mime, bytes };
-		})().finally(() => painting.delete(idea.slug)));
+		})().finally(() => painting.delete(slug)));
 	}
-	return painting.get(idea.slug);
+	return painting.get(slug);
 }
 
 module.exports = {
@@ -475,6 +480,7 @@ module.exports = {
 	refreshIdeas,
 	setSaved,
 	ideaImage,
+	dishImage,
 	// For tests.
 	withSeen,
 	markSeen,
