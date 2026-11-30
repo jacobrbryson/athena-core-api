@@ -1,6 +1,7 @@
 const { getMemorySummaryForProfileId } = require("../services/memory");
 const { buildClockBlock } = require("../services/clock");
 const { NEEDS_SCHEMA } = require("../services/needsSchema");
+const { historyNote } = require("../services/chatImages/request");
 
 /**
  * Prompt builder. Selects a prompt *strategy* based on the session's
@@ -883,6 +884,9 @@ You cannot fetch, check or look anything up while answering. Everything you can 
     // and must not offer to change anything — this block is the only thing
     // that tells her the `proposed_action` field is live.
     if (options.actionBlock) systemPrompt += `\n\n${options.actionBlock}`;
+    // Making images (services/chatImages): the only thing that tells her the
+    // `make_image` field is live. Null for everyone but an adult on their own.
+    if (options.imageBlock) systemPrompt += `\n\n${options.imageBlock}`;
     // What she has already raised unprompted. Without it she brings something
     // up, the person answers "how long have I got?", and she has no idea what
     // they mean — which reads as having forgotten a thing she said a minute
@@ -949,7 +953,9 @@ You cannot fetch, check or look anything up while answering. Everything you can 
   // current message (oldest → newest), already capped by the caller.
   if (Array.isArray(options.history)) {
     for (const m of options.history) {
-      const text = typeof m?.text === "string" ? m.text.trim() : "";
+      // Which images a turn showed, so "the second one" means something.
+      const note = options.imageBlock ? historyNote(m) : "";
+      const text = [typeof m?.text === "string" ? m.text.trim() : "", note].filter(Boolean).join(" ");
       if (!text) continue;
       const name =
         multiParty && m.is_human ? speakers.get(String(m.profile_id)) : null;
@@ -979,6 +985,11 @@ You cannot fetch, check or look anything up while answering. Everything you can 
             ? `User message to learn from: "${message}"`
             : `${speakerLabel} says: "${message}"`,
       },
+      // The pictures themselves: what they attached, or the latest ones here.
+      ...(Array.isArray(options.images) ? options.images : []).flatMap((i) => [
+        { text: `Image ${i.ref}:` },
+        { inlineData: { mimeType: i.mimeType, data: i.data } },
+      ]),
     ],
   });
 

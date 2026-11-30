@@ -37,6 +37,9 @@
  *   OPENAI_VISION_MODEL    opt in for image understanding
  *   OPENAI_DREAM_MODEL     the model Athena dreams with (services/dreams)
  *   OPENAI_IMAGE_MODEL     image generation (default gpt-image-1)
+ *   OPENAI_STUDIO_MODEL    the model that reads the request and the pictures
+ *                          and directs an image made in chat (services/chatImages)
+ *   OPENAI_STUDIO_IMAGE_MODEL  the image model it draws with
  *   OPENAI_PRIORITY        chain position; default 10, behind Gemini's 0
  */
 
@@ -96,6 +99,8 @@ const TASKS = {
 	// Image generation. Frontier-only: no local tier does it, and the output is
 	// binary, so it never goes through generate() — see image() in router.js.
 	image: { pinned: "frontier" },
+	// An image made or edited in chat — see studio() in router.js.
+	studio: { pinned: "frontier" },
 	// Embeddings never fall back across models: vectors from different models
 	// are not comparable. See LLM_EMBED_MODEL and embed() in router.js.
 	embed: { pinned: "embed" },
@@ -180,6 +185,12 @@ function buildOpenAi() {
 		// gpt-image-1 is the long-standing id; newer gpt-image-2.5-* models
 		// exist but are not on every account, so they are opt-in by env.
 		image: process.env.OPENAI_IMAGE_MODEL || "gpt-image-1",
+		// Images made in chat (owner, 2026-11-30): the Responses API, where one
+		// model reads the conversation and drives the image model. Never the
+		// "image" model above, which only takes a prompt. Both checked against
+		// the account 2026-11-30.
+		studio: process.env.OPENAI_STUDIO_MODEL || "gpt-6.2-sol",
+		studioImage: process.env.OPENAI_STUDIO_IMAGE_MODEL || "gpt-image-2.6-sunburst",
 	};
 
 	return {

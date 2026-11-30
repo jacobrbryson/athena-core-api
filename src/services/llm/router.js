@@ -320,6 +320,36 @@ async function image(prompt, opts = {}) {
 	throw new NoModelAvailableError("image", attempts);
 }
 
+/** The endpoint that can make images from a conversation, if one is configured. */
+const studioEndpoint = () => config.frontier.find((e) => e.models?.studio && e.models?.studioImage && adapterFor(e).studio);
+const studioReady = () => !!studioEndpoint();
+
+/**
+ * Make or edit one image from words and pictures (services/chatImages). One
+ * endpoint and no fallback: no other provider draws, and a request the
+ * provider refused would only be refused again. A refusal (`err.refused`) is
+ * about the request, so it is never counted against the endpoint's health —
+ * the same endpoint is the chat fallback.
+ */
+async function studio(opts) {
+	const endpoint = studioEndpoint();
+	if (!endpoint) throw new NoModelAvailableError("studio", []);
+	const drilled = drillError(endpoint);
+	if (drilled) throw drilled;
+	const started = Date.now();
+	const model = endpoint.models.studioImage;
+	try {
+		const out = await adapterFor(endpoint).studio(endpoint, opts);
+		health.reportSuccess(endpoint.id, Date.now() - started);
+		telemetry.recordCall({ task: "studio", endpointId: endpoint.id, tier: endpoint.tier, model, outcome: "ok", latencyMs: Date.now() - started });
+		return { ...out, endpointId: endpoint.id, model };
+	} catch (err) {
+		if (!err.refused) health.reportFailure(endpoint.id, err);
+		telemetry.recordCall({ task: "studio", endpointId: endpoint.id, tier: endpoint.tier, model, outcome: "error", latencyMs: Date.now() - started, error: err.message });
+		throw err;
+	}
+}
+
 /** Spoken audio; `{ sing: true }` sings the text instead, on the `sing` model. */
 async function speech(text, { sing = false } = {}) {
 	const task = sing ? "sing" : "tts";
@@ -545,6 +575,8 @@ module.exports = {
 	embed,
 	embeddingSpace,
 	image,
+	studio,
+	studioReady,
 	speech,
 	decide,
 	status,

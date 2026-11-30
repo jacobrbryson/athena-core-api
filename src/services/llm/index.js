@@ -5,6 +5,7 @@
  *   llm.generateJson({ ... })   // generate + parse, with validation-driven fallback
  *   llm.embed(texts, { purpose })
  *   llm.image(prompt, { size, quality })
+ *   llm.studio({ content, ... })  // make or edit an image from words and pictures
  *   llm.speech(text)
  *   llm.raw(contents, config)   // Gemini function calling
  *   llm.search(query, { audience })  // web search, Google Search grounding
@@ -50,6 +51,8 @@ module.exports = {
 	embed: router.embed,
 	embeddingSpace: router.embeddingSpace,
 	image: router.image,
+	studio: router.studio,
+	studioReady: router.studioReady,
 	speech: router.speech,
 	decide: router.decide,
 	status: router.status,

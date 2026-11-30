@@ -256,6 +256,118 @@ async function image(endpoint, prompt, { size, quality, n = 1, outputFormat } = 
 	return { images, model, usage: data?.usage || null };
 }
 
+/** The events of a server-sent stream, as parsed JSON. */
+async function* sseEvents(body) {
+	const decoder = new TextDecoder();
+	let pending = "";
+	for await (const chunk of body) {
+		const text = decoder.decode(chunk, { stream: true }).replace(/\r/g, "");
+		pending += text;
+		if (!text.includes("\n")) continue;
+		// Blocks end at a blank line. A picture is one multi-megabyte block, so
+		// only look for its end once a newline has arrived.
+		let end;
+		while ((end = pending.indexOf("\n\n")) >= 0) {
+			const block = pending.slice(0, end);
+			pending = pending.slice(end + 2);
+			const data = block.split("\n").filter((l) => l.startsWith("data:")).map((l) => l.slice(5).trim()).join("");
+			if (!data || data === "[DONE]") continue;
+			try {
+				yield JSON.parse(data);
+			} catch {
+				// A block we can't read is skipped; the final event decides.
+			}
+		}
+	}
+}
+
+/** `refused`: the provider turned down what was asked, rather than failing. */
+function studioError(message, { code = null, refused = false } = {}) {
+	return Object.assign(new Error(message), { code, refused });
+}
+const REFUSED = /moderation|content_policy|safety|image_generation_user_error|invalid_image/i;
+
+/**
+ * Make or edit an image in conversation (POST /responses with the
+ * image_generation tool). The mainline model reads `content` — words and
+ * pictures together — writes the image prompt, and the image model draws.
+ * `tool_choice` forces the tool, so this is always exactly an image call.
+ * Nothing is stored at the provider (`store: false`).
+ *
+ * Goes through the same access check as post(): a token-consuming path like
+ * any other. Streams, so `onPartial(Buffer, n)` can show the picture forming.
+ * Resolves { b64, revisedPrompt, size, usage }.
+ */
+async function studio(endpoint, { instructions, content, mask = null, size, quality, background, action, safetyId, partials = 2, onPartial, timeoutMs = 300000 }) {
+	await require("../../../security/access").assertModelAccess();
+	const apiKey = await resolveKey(endpoint);
+	const tool = { type: "image_generation", model: endpoint.models.studioImage, output_format: "png", partial_images: partials };
+	if (size) tool.size = size;
+	if (quality) tool.quality = quality;
+	if (background) tool.background = background;
+	if (action) tool.action = action;
+	if (mask) tool.input_image_mask = { image_url: mask };
+	const body = {
+		model: endpoint.models.studio,
+		instructions: `${require("../../../security/mission").CORE_MISSION}\n\n${instructions}`,
+		input: [{ role: "user", content }],
+		tools: [tool],
+		tool_choice: { type: "image_generation" },
+		store: false,
+		stream: true,
+		...(safetyId ? { safety_identifier: safetyId } : {}),
+	};
+	const controller = new AbortController();
+	const timer = setTimeout(() => controller.abort(), timeoutMs);
+	try {
+		const res = await fetch(`${endpoint.baseUrl}/responses`, {
+			method: "POST",
+			headers: { "Content-Type": "application/json", ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) },
+			body: JSON.stringify(body),
+			signal: controller.signal,
+			redirect: "error",
+		});
+		if (!res.ok) {
+			const detail = (await res.json().catch(() => null))?.error || {};
+			throw studioError(`${endpoint.id} /responses -> HTTP ${res.status} ${String(detail.message || "").slice(0, 200)}`, {
+				code: detail.code || null,
+				refused: res.status === 400 || REFUSED.test(`${detail.type} ${detail.code}`),
+			});
+		}
+		let image = null;
+		let usage = null;
+		let said = "";
+		let n = 0;
+		for await (const event of sseEvents(res.body)) {
+			if (event.type === "response.image_generation_call.partial_image" && event.partial_image_b64 && onPartial) {
+				// A preview is a nicety: failing to show one never loses the picture.
+				Promise.resolve(onPartial(Buffer.from(event.partial_image_b64, "base64"), ++n)).catch(() => undefined);
+			} else if (event.type === "response.output_item.done" && event.item?.type === "image_generation_call" && event.item.result) {
+				image = event.item;
+			} else if (event.type === "response.output_text.done" || event.type === "response.refusal.done") {
+				said += event.text || event.refusal || "";
+			} else if (event.type === "response.completed" || event.type === "response.incomplete") {
+				const r = event.response || {};
+				usage = { text: r.usage || null, image: r.tool_usage?.image_gen || null };
+			} else if (event.type === "response.failed" || event.type === "error") {
+				const e = event.response?.error || event.error || event;
+				throw studioError(`${endpoint.id} image failed: ${String(e.message || e.code || "unknown").slice(0, 200)}`, {
+					code: e.code || null,
+					refused: REFUSED.test(`${e.type} ${e.code}`),
+				});
+			}
+		}
+		// It answered in words instead of a picture: that is a refusal.
+		if (!image) throw studioError(`${endpoint.id} returned no image${said ? `: ${said.slice(0, 200)}` : ""}`, { code: said ? "no_image" : null, refused: !!said });
+		return { b64: image.result, revisedPrompt: image.revised_prompt || null, size: image.size || null, usage };
+	} catch (err) {
+		if (err.name === "AbortError") throw new Error(`${endpoint.id} /responses timed out`);
+		throw err;
+	} finally {
+		clearTimeout(timer);
+	}
+}
+
 /** Cheap liveness probe used by the router's background health loop. */
 async function probe(endpoint) {
 	const controller = new AbortController();
@@ -277,4 +389,4 @@ async function probe(endpoint) {
 }
 
 module.exports = {
-	toStrictSchema, strictable, generate, embed, image, probe, toMessages, cleanOutput, dispatcherFor };
+	toStrictSchema, strictable, generate, embed, image, studio, probe, toMessages, cleanOutput, dispatcherFor };

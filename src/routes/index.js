@@ -140,6 +140,8 @@ module.exports = (clients) => {
 	router.use("/trading", require("./trading"));
 	router.use("/projects", require("./projects"));
 	router.use("/work-items", require("./workItems"));
+	// Images attached to and made in chat (migration 0131).
+	router.use("/chat-images", require("./chatImages"));
 	// Companion → Guardians: capabilities, missions and their controls (migration 0103).
 	router.use("/guardian-missions", require("./guardianMissions"));
 	// Secret Morse messages between people with access (Signal Relay, 11-25).

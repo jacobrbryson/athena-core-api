@@ -14,6 +14,8 @@ const gameService = require("../services/game");
 const chatThreads = require("../services/chatThreads");
 const guardianMissions = require("../services/guardianMissions");
 const consent = require("../services/guardianMissions/consent");
+const chatImages = require("../services/chatImages/store");
+const imageRequest = require("../services/chatImages/request");
 const {
   broadcastToGuardian,
   broadcastToAdventure,
@@ -229,7 +231,7 @@ async function getMessage(req, res) {
         if (root) { chats.unshift({ ...root, thread_root_only: true }); seen.add(root.uuid); }
       }
     }
-    res.json(await chatThreads.hydrate(chats, callerProfileId));
+    res.json(await chatImages.attach(await chatThreads.hydrate(chats, callerProfileId)));
   } catch (err) {
     console.error("Error fetching chat:", err);
     res.status(500).json({ success: false, message: "DB error" });
@@ -301,20 +303,25 @@ async function addMessageTurn(req, res, clients) {
   try {
     const ip = extractIp(req);
     const { sessionId, text: rawText } = req.body || {};
-    const text = rawText?.trim();
+    const text = typeof rawText === "string" ? rawText.trim() : rawText;
+    // Images they attached, and the composer's image mode or painted selection.
+    const imageIds = Array.isArray(req.body?.images) ? [...new Set(req.body.images.slice(0, chatImages.MAX_PER_MESSAGE))] : [];
+    const imageMode = imageRequest.parseMode(req.body?.imageMode);
+    const imageEdit = req.body?.imageEdit && typeof req.body.imageEdit === "object" ? req.body.imageEdit : null;
+    const withImages = imageIds.length > 0 || !!imageMode || !!imageEdit;
 
-    if (typeof sessionId !== "string" || !sessionId.trim() || !text)
+    if (typeof sessionId !== "string" || !sessionId.trim() || (!text && !imageIds.length))
       return res
         .status(400)
         .json({ success: false, message: "Missing UUID or message" });
 
-    if (typeof text !== "string") {
+    if (text && typeof text !== "string") {
       return res
         .status(400)
         .json({ success: false, message: "Message must be a string" });
     }
 
-    perfTrace.mark("msg.received", { textChars: text.length });
+    perfTrace.mark("msg.received", { textChars: text?.length || 0 });
     const callerProfileId = await resolveCallerProfileId(req);
     const session = await sessionService.getAuthorizedSession(sessionId, {
       ip,
@@ -390,7 +397,7 @@ async function addMessageTurn(req, res, clients) {
       : consent.actorForProfile(callerProfileId)
     ).catch(() => null);
     await guardianMissions
-      .stopWordHeard(missionActor, text)
+      .stopWordHeard(missionActor, text || "")
       .catch((err) => console.warn("[message] stop word failed:", err.message));
 
     perfTrace.mark("msg.stopWord");
@@ -402,7 +409,7 @@ async function addMessageTurn(req, res, clients) {
 
     // The onboarding "communication check" invites very short replies
     // ("hi", "ok"), so relax the usual minimum for those turns only.
-    const minLength = ctx.onboarding ? 1 : 3;
+    const minLength = withImages ? 0 : ctx.onboarding ? 1 : 3;
     if (text?.length < minLength) {
       return res.status(400).json({
         success: false,
@@ -416,7 +423,7 @@ async function addMessageTurn(req, res, clients) {
       !!session.profile_id &&
       (await audienceForProfile(session.profile_id).catch(() => "child")) ===
         "adult";
-    const maxLength = isAdult ? 2000 : 256;
+    const maxLength = isAdult ? 6000 : 256;
     perfTrace.mark("msg.audience", { adult: isAdult });
 
     // Hands-free's follow-up window can hear the tail of her own voice and
@@ -448,11 +455,42 @@ async function addMessageTurn(req, res, clients) {
       });
     }
 
+    // Images: an adult on their own session, like everything she can make or
+    // do. Each one must be theirs, or on a message they can already see.
+    if (withImages) {
+      if (!isAdult || ctx.guardian || callerProfileId == null) {
+        return res.status(403).json({ success: false, message: "Images in chat are for adult accounts." });
+      }
+      const rows = await chatImages.readable(
+        [...imageIds, ...(imageEdit ? [imageEdit.image, imageEdit.mask] : [])],
+        callerProfileId,
+      );
+      const usable = new Map(rows.filter((r) => r.uri && !r.deleted_at).map((r) => [r.uuid, r]));
+      ctx.images = imageIds
+        .map((u) => usable.get(u))
+        .filter((r) => r && r.kind !== "mask")
+        .map(chatImages.shape);
+      if (ctx.images.length < imageIds.length) {
+        return res.status(404).json({ success: false, message: "One of those images isn't available any more." });
+      }
+      ctx.imageMode = imageMode;
+      if (imageEdit) {
+        const target = usable.get(imageEdit.image);
+        const mask = usable.get(imageEdit.mask);
+        if (!text || !target || target.kind === "mask" || mask?.kind !== "mask") {
+          return res.status(400).json({ success: false, message: "Choose an area of an image and say what to change." });
+        }
+        ctx.imageMode = { ...(imageMode || imageRequest.parseMode({})), edit: { image: target.uuid, mask: mask.uuid } };
+        // The picture they painted on travels with the message.
+        if (!ctx.images.some((i) => i.uuid === target.uuid)) ctx.images.unshift(chatImages.shape(target));
+      }
+    }
+
     // The fast guess at which sources this needs (Jev, ~0.2 s), started now
     // so it overlaps the bookkeeping below. The reply reuses it rather than
     // asking twice. Adults on their own session only — never a Guardian
     // session, whose account is the parent's and whose words are a child's.
-    if (isAdult && !ctx.guardian) {
+    if (isAdult && !ctx.guardian && text) {
       ctx.guessPromise = perfTrace.timed(
         "jev.guess",
         toolIntent
@@ -579,7 +617,7 @@ async function addMessageTurn(req, res, clients) {
     try {
       ctx.game = await gameService.applyGameMessage(
         session.id,
-        text,
+        text || "",
         session.profile_id || null,
       );
     } catch (err) {
@@ -594,11 +632,13 @@ async function addMessageTurn(req, res, clients) {
     const humanChatUuid = await messageService.addMessage(
       session.id,
       true,
-      text,
+      text || "",
       session.mode,
       callerProfileId ?? session.profile_id ?? null,
       ...(ctx.replyTo ? [null, { replyTo: ctx.replyTo, privateProfileId: ctx.replyPrivateProfileId }] : []),
     );
+
+    if (ctx.images?.length) await chatImages.link(humanChatUuid, ctx.images.map((i) => i.uuid));
 
     await sessionService.updateSession(session.id, { is_busy: true });
 
@@ -629,9 +669,10 @@ async function addMessageTurn(req, res, clients) {
       ...(filler ? { filler } : {}),
       message: {
         uuid: humanChatUuid,
-        text,
+        text: text || "",
         is_human: true,
         created_at: Date.now(),
+        ...(ctx.images?.length ? { images: ctx.images } : {}),
         ...(ctx.replyTo ? { reply_to_uuid: ctx.replyTo } : {}),
       },
       session: {
@@ -641,7 +682,7 @@ async function addMessageTurn(req, res, clients) {
     });
 
     perfTrace.mark("msg.ack", { fillerInAck: filler?.key || null });
-    processAiResponse(session, text, clients, ctx);
+    processAiResponse(session, text || "(They sent this without any words.)", clients, ctx);
   } catch (err) {
     perfTrace.set({ preReplyError: err?.code || err?.name || "error" });
     console.error("Error in addMessage (Pre-AI):", err);

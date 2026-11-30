@@ -42,6 +42,9 @@ const { parseModelJson } = require("../services/llm/parse");
 const actionRegistry = require("../services/actions/registry");
 const dreamQuestions = require("../services/dreams/questions");
 const perfTrace = require("../services/perfTrace");
+const chatImages = require("../services/chatImages/store");
+const imageRequest = require("../services/chatImages/request");
+const imageStudio = require("../services/chatImages/studio");
 
 // The reply schema with `proposed_action.params` spelled out. Left as a bare
 // object, Gemini's structured output always fills it as `{}` and every
@@ -58,9 +61,12 @@ function chatSchema(base) {
         ...proposed,
         properties: {
           ...proposed.properties,
-          // A closed set: left free, Gemini sometimes wrote "fix_code_1"
-          // (2026-10-11), which no registry entry answers to.
-          id: { type: "string", enum: actionRegistry.ACTIONS.map((a) => a.id) },
+          // Not an enum of the registry's ids: with 46 actions and 143 params
+          // Gemini refuses the whole schema ("too many states", found
+          // 2026-11-30), so every turn fell through to the backup models. An
+          // id no registry entry answers to is still refused by
+          // actions.attempt(), and she gets one pass to correct it.
+          id: { type: "string" },
           params: actionRegistry.paramsSchema(),
         },
       },
@@ -68,6 +74,9 @@ function chatSchema(base) {
   };
 }
 const CHAT_SCHEMA = chatSchema(RESPONSE_SCHEMA);
+// The same reply, plus the field that asks for an image. Only turns that may
+// make one are given it (services/chatImages).
+const IMAGE_CHAT_SCHEMA = imageRequest.withMakeImage(CHAT_SCHEMA);
 
 /** Strict-schema tiers return null for every param they did not use; absent is what normalize() expects. */
 function withoutNulls(proposal) {
@@ -537,6 +546,30 @@ async function processAiResponse(session, message, clients, ctx = {}) {
       !!session.profile_id && memoryCtx.audience === "adult" && !ctx.guardian;
     const profileId = session.profile_id;
 
+    // Images in chat: what this person attached now, and the ones already in
+    // the conversation they can see. Same audience as actions.
+    const speakerId = ctx.speakerProfileId ?? profileId;
+    const mayMakeImages = mayPropose && !!llm.studioReady?.();
+    const currentImages = mayPropose ? ctx.images || [] : [];
+    if (mayPropose) history = await chatImages.attach(history);
+    const recentImages = mayPropose
+      ? history.flatMap((m) => m.images || []).filter((i) => i.status === "ready").slice(-12)
+      : [];
+    const attachedNow = new Set(currentImages.map((i) => i.uuid));
+    const knownImages = [
+      ...recentImages.filter((i) => !attachedNow.has(i.uuid)),
+      ...currentImages.map((i) => ({ ...i, current: true })),
+    ];
+    // A turn heard in the ear is about the last thing said, not the last
+    // thing on screen, so it skips the download.
+    const heardOnly = !!(ctx.companion?.handsFree || ctx.companion?.driving);
+    const lookedAt = currentImages.length || (recentImages.length && !heardOnly)
+      ? await perfTrace.timed("images.look", imageStudio.look(currentImages, recentImages, speakerId).catch(() => []))
+      : [];
+    const imageBlock = mayMakeImages
+      ? imageRequest.promptBlock({ available: knownImages, mode: ctx.imageMode })
+      : null;
+
     // Everything below is a separate read of this person's own rows and none
     // depends on another, so they all go at once; the blocks are joined in the
     // same order as before, so the prompt reads the same.
@@ -687,6 +720,8 @@ async function processAiResponse(session, message, clients, ctx = {}) {
     const promptOptions = {
       capabilityBlock,
       actionBlock,
+      imageBlock,
+      images: lookedAt,
       needsBlock: needs.promptBlock(needIds),
       initiativeBlock,
       guardian: ctx.guardian,
@@ -739,13 +774,14 @@ async function processAiResponse(session, message, clients, ctx = {}) {
             task: "chat",
             contents: prompt,
             audience: memoryCtx.audience,
-            ...(prefer ? { prefer } : {}),
+            // The desktop's chat model can't see; a picture goes to one that can.
+            ...(lookedAt.length ? { prefer: "frontier" } : prefer ? { prefer } : {}),
             // A spoken turn has a tight time budget, so the router only lets
             // a local model answer it when it has been fast (preference.js).
             urgency: ctx.companion?.handsFree || ctx.companion?.conversation || ctx.companion?.filler ? "voice" : "interactive",
             // Constrain the model to the reply schema (Gemini structured
             // output) rather than only asking for JSON in the prompt.
-            schema: CHAT_SCHEMA,
+            schema: imageBlock ? IMAGE_CHAT_SCHEMA : CHAT_SCHEMA,
             validate: (text) => {
               const candidate = parseModelJson(text);
               if (!candidate) return "invalid JSON";
@@ -859,7 +895,9 @@ async function processAiResponse(session, message, clients, ctx = {}) {
     // The inner monologue: a second look at the draft before she says it —
     // and a search plus a rewrite when it states something she can't support.
     // Adults only; never throws; keeps the draft on any failure.
-    if (parsedResponse && mayPropose) {
+    // Not for a turn about pictures: the critic can't see them, and would call
+    // everything she says about one unsupported.
+    if (parsedResponse && mayPropose && !currentImages.length && !parsedResponse.make_image) {
       const endMonologue = perfTrace.begin("monologue");
       const reflected = await monologue.reflect({
         profileId: session.profile_id,
@@ -988,6 +1026,37 @@ async function processAiResponse(session, message, clients, ctx = {}) {
       }
     }
 
+    // An image she was asked for. The rows are made before the reply is saved,
+    // so a reply never promises a picture that isn't coming; the drawing
+    // itself starts once the reply is out. With the composer's image mode on,
+    // the person's own words are enough even if her reply failed.
+    let makingImages = [];
+    if (imageBlock && (!fellBack || ctx.imageMode)) {
+      const jobs = imageRequest.clean(parsedResponse.make_image || drafted?.reply?.make_image, {
+        message,
+        available: knownImages,
+        current: currentImages,
+        mode: ctx.imageMode,
+      });
+      if (jobs) {
+        try {
+          makingImages = await imageStudio.queue(speakerId, jobs);
+          if (fellBack) {
+            parsedResponse.response = "On it.";
+            fellBack = false;
+          }
+        } catch (e) {
+          console.warn("[gemini] image request failed:", e.message);
+          const why = e.status ? e.message : "something went wrong on my end";
+          if (!fellBack) parsedResponse.response = `I can't make that image right now: ${why}. Try me again in a bit.`;
+        }
+      }
+    }
+    if (ctx.imageMode && !imageBlock && !fellBack) {
+      parsedResponse.response = "I can't make images right now: that isn't set up on this server.";
+    }
+    if (imageBlock) parsedResponse.response = imageRequest.stripNotes(parsedResponse.response) || "Here.";
+
     // A song: she says `response`, then sings `lyrics`. Stored as one message
     // so the transcript (and her own history) keeps the song; broadcast
     // split so the client can speak one part and sing the other.
@@ -1010,6 +1079,12 @@ async function processAiResponse(session, message, clients, ctx = {}) {
       ...(ctx.replyTo || proposal ? [{ replyTo: ctx.replyTo, actionUuid: proposal?.uuid, privateProfileId: ctx.replyPrivateProfileId }] : []),
     );
     endSave();
+    if (makingImages.length) {
+      await chatImages
+        .link(aiChatUuid, makingImages.map((r) => r.uuid))
+        .catch((e) => console.warn("[gemini] linking images failed:", e.message));
+      imageStudio.start(makingImages);
+    }
 
     // Background memory extraction (throttled; never blocks the reply).
     // Skipped for fallback apologies — there is nothing to remember.
@@ -1158,6 +1233,7 @@ async function processAiResponse(session, message, clients, ctx = {}) {
         ...(sources ? { sources } : {}),
         ...(ctx.replyTo ? { reply_to_uuid: ctx.replyTo } : {}),
         ...(proposal ? { action_uuid: proposal.uuid, action: proposal } : {}),
+        ...(makingImages.length ? { images: makingImages.map(chatImages.shape) } : {}),
         // Which model wrote this and why (live socket only), so the chat can
         // mark a reply that came from a fallback during an outage.
         ...(drafted?.servedBy ? { served_by: drafted.servedBy } : {}),

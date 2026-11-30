@@ -36,6 +36,8 @@ app.post('/internal/initiative/pass', express.json({ limit: '4kb' }), require('.
 // limit; everything else keeps the 100kb default. body-parser skips a body
 // that is already parsed, so the global parser below is a no-op for these.
 app.use(["/memory/photos", "/vision/observe", "/vision/describe", "/projects/:uuid/entries", "/projects/property", "/dashboard/health/nutrition/scan", "/guardian-missions/steps/:uuid/photos", "/guardian-missions/my-steps/:uuid/photo", "/guardian-missions/kid/steps/:uuid/photo", "/guardian-missions/kid/ispy/rounds", "/guardian-missions/kid/ispy/athena", "/guardian-missions/ispy-demo/guess", "/guardian-missions/ispy-demo/pick", "/guardian-missions/ispy-demo/clue"], express.json({ limit: "8mb" }));
+// An image attached in chat: 8 MB, base64-encoded.
+app.use('/chat-images', express.json({ limit: '12mb' }));
 app.use('/dashboard/family/people/:factUuid/portrait', express.json({ limit: '200kb' }));
 app.use(express.json());
 

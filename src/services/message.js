@@ -180,4 +180,5 @@ module.exports = {
   getMessagesSince,
   getReplyAfter,
   getReplyTarget,
+  VISIBLE_TO_VIEWER_SQL,
 };

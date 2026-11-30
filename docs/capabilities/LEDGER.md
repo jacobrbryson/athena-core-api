@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-11-30 — Images in chat: attach, paste or drop up to eight screenshots or photos, and I make, redesign or edit images with OpenAI's models right in the conversation, with follow-ups, painted-area edits, shape and quality choices, and a library; kept in a private bucket until you delete them. Adult messages can be 6,000 characters. Needs migration 0131 and the athena-chat-images bucket. Not deployed yet — `chat-images.md` (status: partial)
+
 - 2026-11-30 — Live conversation: less praise and fewer recaps, riddles get hints instead of the answer, she laughs, and she stays inside a story; on the phone a long story over road noise no longer ends the conversation and she says goodbye once; the phone needs a new APK — `live-conversation.md` (status: partial)
 
 - 2026-11-30 — Hands-free on Android wakes on "Hey Athena" instead of "Athena", so talking about her no longer sets her off; the phone needs the new APK — `hands-free.md`, `live-conversation.md`, `youtube-music.md` (status: partial)
