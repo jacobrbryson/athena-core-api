@@ -34,6 +34,9 @@ to do it is your approval, so there's no card to tap: I do it and tell you when
 it's done. If I'm not sure what you mean, I ask first. Something I suggest
 myself, I only do once you say yes.
 
+You can play with me too: riddles (I'll give hints, not the answer), jokes,
+voices, and stories we tell together, which I stay inside until you step out.
+
 When you're done, say goodbye or "that's all" and I end the conversation.
 
 What we say is saved to the chat as we go: each exchange shows up once it
@@ -82,7 +85,8 @@ you say goodbye or after ten seconds with nobody talking.
   my name with hands-free on (the chat's Conversation mode there is the older one).
 - Anyone near the microphone can ask me to do something. On the phone, with
   **Only my voice** on, I only act when it sounds like you; in the browser I
-  can't tell voices apart.
+  can't tell voices apart. A few words in a noisy car can be too little to tell:
+  ask again in a full sentence.
 - On the phone I sound like a phone call during a live conversation (that's
   what lets the phone cancel my echo), through your earbuds if they're
   connected, otherwise the loudspeaker.
@@ -128,6 +132,11 @@ you say goodbye or after ten seconds with nobody talking.
   interruption, reconnect on `goAway`, idle stop), `useLiveConversation.ts`, menu
   entry and indicator in `../../../companion/src/pages/CompanionConsole.tsx`.
 - Android: `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/LiveSession.java` (see hands-free).
+- What each side can do and read: `../architecture/action-map.md` (regenerate
+  with `node scripts/actionMap.js`).
+- Android voice check before actions: `CHECK_VOICE_BEFORE_ACTIONS` in
+  `LiveSession.java` (on; owner, 2026-11-30). The quiet timer uses
+  `LiveSession.Level` and transcribed words, so road noise can't end a story.
 - Tests: `src/services/live/live.test.js`, `src/services/llm/liveToken.test.js`,
   `src/services/actions/actions.test.js` (confirmVerbal).
 - Model: `GEMINI_LIVE_MODEL` (default `gemini-3.8-live`), voice `GEMINI_TTS_VOICE` (Aoede).

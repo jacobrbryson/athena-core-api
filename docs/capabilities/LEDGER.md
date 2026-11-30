@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-11-30 — Live conversation: less praise and fewer recaps, riddles get hints instead of the answer, she laughs, and she stays inside a story; on the phone a long story over road noise no longer ends the conversation and she says goodbye once; the phone needs a new APK — `live-conversation.md` (status: partial)
+
 - 2026-11-30 — Hands-free on Android wakes on "Hey Athena" instead of "Athena", so talking about her no longer sets her off; the phone needs the new APK — `hands-free.md`, `live-conversation.md`, `youtube-music.md` (status: partial)
 
 - 2026-11-28 — Birthdays: ask when someone's birthday is in chat or live conversation, from the family profiles and Google Contacts; and web searches go by your own date, so an evening search no longer makes her think it's tomorrow — `birthdays.md`, `live-conversation.md` (status: live)
