@@ -701,7 +701,10 @@ const ACTIONS = [
 			"at a time or place (remind_at_time / remind_at_place), and not for the grocery list in Keep.",
 		params: {
 			title: "What the task is. Required.",
-			task_due: "Optional due date, YYYY-MM-DD (Google Tasks keeps a date, not a time).",
+			// Owner, 2026-12-02: tasks added by voice came in undated, so they
+			// never showed as due. Today unless they say otherwise; the Tasks
+			// card's drawer shares normalize() and still allows no date.
+			task_due: "Due date, YYYY-MM-DD (Google Tasks keeps a date, not a time). Use today's date unless they name another day or say it has no date.",
 			task_notes: "Optional notes to keep on the task.",
 			task_list: "Exact title of the task list to add to. Omit for their default list.",
 		},

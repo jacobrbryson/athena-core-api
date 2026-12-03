@@ -21,6 +21,18 @@ Teaching me takes about 15 seconds of you reading a few sentences aloud. You
 can check whether I recognize you, switch the filter off and on, or delete your
 voiceprint whenever you like.
 
+In a live conversation (hands-free) I also build up confidence that it's you
+as we talk: each thing you say that sounds like you raises it, and a voice that
+clearly isn't yours lowers it. Once I'm confident enough, a request I couldn't
+judge on its own goes ahead anyway, unless that request itself clearly sounded
+like someone else. It starts from zero every conversation.
+
+If I'm asked to do something and I'm still not sure it's you, I don't just refuse: your phone shows the request with
+an **Approve** button, and I tell you to tap it. Approve only works on an
+unlocked phone, so your fingerprint or PIN proves it's you; **Not me** turns
+it down. With no answer within a minute, nothing is done. The lock screen only
+says something is waiting, never what was asked.
+
 Your voiceprint is made on the phone, stays on the phone, and is encrypted
 there. It is used only to tell your voice from other voices. It never goes to
 my servers.
@@ -82,6 +94,11 @@ they use the microphone.
   switches to the offline recognizer instead, which is less accurate but still
   checked.
 - Very short replies ("yes", "stop") are harder to judge than a sentence.
+- Approve on the phone needs Android 12 or newer, a screen lock (fingerprint,
+  PIN, pattern or password) and notifications allowed for Athena. Without
+  those, a request that didn't sound like you is simply refused. If the phone
+  is already unlocked, Approve works with one tap, so anyone holding your
+  unlocked phone could approve.
 - Words someone else says partway through your own sentence can come through
   with yours.
 - What you're saying still appears in the chat as you talk, before the check.
@@ -147,3 +164,18 @@ they use the microphone.
   when the car's won). Delete removes both.
 - UI: `../../../companion/src/components/VoiceFilter.tsx`, `../../../companion/src/components/CarConversation.tsx` and `../../../companion/src/native/voiceprint.ts`.
   It needs an APK rebuild, because the APK bundles the web UI.
+- Approve on the phone (2026-12-02, owner): `PhoneApproval.java`. On a failed
+  `ownerSpoke()` in `LiveSession.runTools`, if `available()` (API 31+, secure
+  keyguard, notifications on), she is told to ask for the tap and
+  `approveOnPhone` waits up to 60 s on a HIGH-importance notification whose
+  Approve action has `setAuthenticationRequired(true)`; taps go to the
+  unexported HandsFreeService (`PHONE_APPROVE`/`PHONE_DENY` + random id).
+  Approved runs the same `/live/tool` act call with the words heard when it
+  was asked; the outcome reaches her as a `realtimeInput` text note.
+  The server records it as a verbal approval like any live act.
+- Conversation confidence (2026-12-02, owner): `LiveSession` scores each finished
+  utterance (≥ 1 s voiced, after 1 s of quiet) with `Voiceprint.score` (no panel
+  counters) on a background thread. Match ≥ MATCH: c += (1-c)·min(0.35, ms/10000);
+  < 0.10: c ×0.5; between: c ×0.85. A failed request clip goes ahead at c ≥ 0.75
+  unless its own score is < 0.10; else PhoneApproval. Logcat `voice confidence`;
+  end value in the live report as `voiceConfidence` (0-100, -1 = never scored).

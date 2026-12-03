@@ -91,14 +91,16 @@ describe("add_google_task", () => {
 	const action = actions.get("add_google_task");
 
 	test("adds to the default list with a due date", async () => {
+		// Tomorrow: a fixed date aged past the "already past due" guard (2026-12-02).
+		const due = new Date(Date.now() + 86400000).toISOString().slice(0, 10);
 		expect(action).toMatchObject({ provider: "google_tasks", consentType: "action_authority" });
-		const p = await action.normalize({ title: "Buy stamps", task_due: "2026-12-01" }, ctx);
-		expect(p).toEqual({ title: "Buy stamps", due: "2026-12-01", list_id: "L1", list_title: "My Tasks" });
-		expect(action.summarize(p)).toBe('Add "Buy stamps" to your Google Tasks list "My Tasks", due 2026-12-01');
+		const p = await action.normalize({ title: "Buy stamps", task_due: due }, ctx);
+		expect(p).toEqual({ title: "Buy stamps", due, list_id: "L1", list_title: "My Tasks" });
+		expect(action.summarize(p)).toBe(`Add "Buy stamps" to your Google Tasks list "My Tasks", due ${due}`);
 		await action.execute(7, p);
 		expect(http.providerRequest).toHaveBeenCalledWith(7, "google_tasks", "/lists/L1/tasks", {
 			method: "POST",
-			body: { title: "Buy stamps", due: "2026-12-01T00:00:00.000Z" },
+			body: { title: "Buy stamps", due: `${due}T00:00:00.000Z` },
 		});
 	});
 

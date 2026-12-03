@@ -17,8 +17,8 @@ about your to-dos ("what's on my list?", "anything due this week?").
 
 I can also manage them, always on a card you approve first:
 
-- **Add** a task to your default list or a list you name, with a due date and
-  notes if you want.
+- **Add** a task to your default list or a list you name, with notes if you
+  want. It's due today unless you give me another day or say it has no date.
 - **Tick off** a task you've done, or reopen one; rename it, change its due
   date, or add a note to it.
 - **Delete** a task. Google Tasks has no bin, so a deleted task is gone; when

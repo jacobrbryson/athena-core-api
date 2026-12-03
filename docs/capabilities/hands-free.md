@@ -30,6 +30,11 @@ or "still looking" straight away; those are recordings kept in the app.
 "Hey Athena, skip" and the other music words still work instantly, without a
 conversation.
 
+The hands-free notification has a **Talk now** button that does the same as
+saying "Hey Athena", and while we're talking it turns into **Stop talking**,
+which ends the conversation right away (hands-free stays on and I go back to
+waiting for "Hey Athena").
+
 It's built for being on the move — a run, a ride — so I talk, I don't show:
 no lists, nothing you'd need to look at.
 
@@ -112,6 +117,10 @@ same conversation.
   bufferedMs, callPath, turns, interruptions, gateOpens, echoMean/Max,
   firstSoundMs, endedBy, reconnects, lookups, actions — no audio, no words). Pref `live` (default true)
   in `athena_hands_free` switches back to the old turn-by-turn path.
+  Notification buttons (2026-12-02, owner): `ACTION_TALK_NOW` sets `talkNow`
+  (only while `state` is "waiting"), which `waitForWakeWord` returns as a bare
+  name (""); `ACTION_STOP_TALKING` sets `stopTalking` (only while "live"),
+  which the LiveSession `stopping` supplier ORs in. Needs an APK rebuild.
 
 - Native: `../../../native-runtime/AndroidCompanion~/AthenaDashboard.androidlib/java/com/orcwood/athena/dashboard/HandsFreeService.java`
   (microphone foreground service: energy gate → Vosk grammar `WAKE_GRAMMAR`:

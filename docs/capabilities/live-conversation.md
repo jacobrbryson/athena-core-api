@@ -118,8 +118,8 @@ you say goodbye or after ten seconds with nobody talking.
 - Fillers: `../../../companion/src/athena/voice/live-fillers.json` (recorded by
   `make-live-fillers.mjs`), played by `liveFillers.ts` and natively by
   `LiveFillers.java` from the same bundled file; `fillers: true` on
-  `/live/session` tells her not to announce lookups herself. "Hmm" at 1.8 s
-  with no answer, "still" at 5 s of lookup, none within 1.2 s of her speaking.
+  `/live/session` tells her not to announce lookups herself. "Hmm." (only that:
+  a longer line got cut when her answer landed, 2026-12-02) at 1.8 s with no answer, "still" at 5 s of lookup, none within 1.2 s of her speaking.
 - The date: `clock.buildClockBlock` heads her instructions, every lookup result
   starts with the local time, and `src/services/webSearch.js` tells the search
   the person's own date (it counts "today" in UTC).

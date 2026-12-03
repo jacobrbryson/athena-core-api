@@ -147,7 +147,8 @@ function actionsBlock(available, fillers = false) {
 		`When they ask you to do something below, do it with ${ACT}: their asking out loud IS their approval. Don't ask "want me to…?" for something they just asked for.`,
 		"Only do what they asked. If what they want is unclear — which day, which person — ask first, then do it once they've said.",
 		fillers
-			? "Do it straight away, without announcing it: they hear a recorded \"On it\" in your voice. Tell them it's done once the result comes back. If it fails, say so plainly."
+			? // Owner, 2026-12-02: the recording played, then she said "On it…" again over the result.
+				"Do it straight away, without announcing it: they hear a recorded \"On it\" in your voice the moment you call it. So never say \"on it\", \"sure\" or \"one sec\" yourself, before or after. When the result comes back, go straight to what happened (\"Added, it's on your list for today.\"). If it fails, say so plainly."
 			: "Say what you're doing as you do it (\"adding it now\"), then tell them it's done once the result comes back. If it fails, say so plainly.",
 		"Something you'd suggest yourself that they haven't asked for: offer it, and do it only once they say yes.",
 		"",
@@ -446,7 +447,7 @@ const REPORT_FIELDS = {
 	durationMs: "number", connectMs: "number", bufferedMs: "number", callPath: "boolean",
 	turns: "number", interruptions: "number", gateOpens: "number", reconnects: "number",
 	lookups: "number", actions: "number", fillers: "number", location: "label", endedBy: "label", echoMean: "number", echoMax: "number",
-	micMaxWhileSpeaking: "number", firstSoundMs: "numbers", voiceFilter: "number",
+	micMaxWhileSpeaking: "number", firstSoundMs: "numbers", voiceFilter: "number", voiceConfidence: "number",
 };
 const LABELS = {
 	endedBy: new Set(["goodbye", "quiet", "stopped", "connect failed", "error"]),
