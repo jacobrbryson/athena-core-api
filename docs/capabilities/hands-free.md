@@ -22,7 +22,7 @@ Saying "Hey Athena" starts a live conversation — you can start talking right a
 the chime, I'll catch it while I connect — and we just talk, back and forth,
 without saying it again, and you can cut in while I'm talking. Your music
 pauses while we talk. It ends when you say goodbye or "that's all", or after ten
-seconds with nobody talking, and then I go back to waiting for "Hey Athena". While
+seconds with nobody talking (twenty in the car), and then I go back to waiting for "Hey Athena". A short "yeah" or "no" doesn't end it. While
 we talk I can look things up and do things you ask for — asking is approving.
 With **Only my voice** on, I only do things when it's your voice asking.
 While I look something up or think you hear "I'll check your calendar", "hmm"
@@ -103,7 +103,7 @@ same conversation.
   (Gemini Live over `TinyWebSocket.java`, its own RFC 6455 client; mic 16 kHz
   through `openMic()`/EchoCancel, voice 24 kHz on `CarAudio.playback()`;
   `HandsFreeClient.live()` → `/api/v1/live/session|tool|turn`; ends on
-  `end_conversation` after the goodbye or `LIVE_IDLE_MS` 10 s quiet; `act`
+  `end_conversation` after a clear goodbye or `LIVE_IDLE_MS` 10 s quiet (`CAR_IDLE_MS` 20 s with a car connected; `Level` = quietest tenth of 30 s); `act`
   refused on the phone when `Voiceprint.check` drops the last utterance).
   One-breath music words keep the old instant path. `LiveCallPath.java`
   (2026-11-28): MODE_IN_COMMUNICATION + USAGE_VOICE_COMMUNICATION playback +

@@ -355,7 +355,8 @@ async function heldCount(profileId) {
 	const [[row]] = await pool.query(
 		`SELECT COUNT(*) AS held FROM athena_nudge
 		 WHERE profile_id = ? AND pushed_at IS NULL AND expires_at > NOW()
-		   AND status IN ('pending', 'delivered')`,
+		   AND status IN ('pending', 'delivered')
+		   AND NOT (JSON_EXTRACT(facts, '$.judged.push') <=> CAST('false' AS JSON))`,
 		[profileId]
 	);
 	return Number(row?.held || 0);
@@ -404,6 +405,44 @@ async function budgetCheck(profileId, pref) {
  */
 async function word(trigger, facts) {
 	const fallback = trigger.brief(facts);
+	if (!trigger.judge) return { text: await say(trigger, fallback), push: true };
+	return judgeAndSay(trigger, fallback);
+}
+
+/**
+ * The wording, plus — for a trigger that asks for it (`judge`, only
+ * calendar_next_up, owner 2026-12-03) — whether it is worth a push. The nudge
+ * is written either way; only the push is withheld, and her reason is kept in
+ * facts.judged so "why didn't you tell me?" has an answer. A model failure, or
+ * anything but a clear false, pushes: the old behaviour, never a silence.
+ */
+async function judgeAndSay(trigger, fallback) {
+	const prompt =
+		`You are Athena. Something on this person's calendar is about to start.\n\n` +
+		`What you noticed: ${fallback}\n\n` +
+		`First decide whether to send it to their phone as a notification. ${trigger.judge}\n\n` +
+		`Then write ONE short sentence to them about it (under 25 words, no greeting, stay within the facts; ` +
+		`for a shared calendar, don't imply it is theirs).\n\n` +
+		`Reply as JSON: {"push": true|false, "why": "a few words", "text": "..."}`;
+	try {
+		const { data } = await llm.generateJson({
+			task: "json",
+			contents: [{ role: "user", parts: [{ text: prompt }] }],
+			check: (parsed) => (typeof parsed?.text === "string" && parsed.text.trim() ? true : "missing text"),
+		});
+		const text = String(data.text).trim();
+		return {
+			text: text.length > 300 || /\bmiss(?:ed|ing)?\b.{0,80}\bflight\b|\bflight\b.{0,80}\bmiss(?:ed|ing)?\b/i.test(text) ? fallback : text,
+			push: data.push !== false,
+			why: typeof data.why === "string" ? data.why.trim().slice(0, 160) : null,
+		};
+	} catch (err) {
+		console.warn(`[initiative] judging failed for ${trigger.id}:`, err.message);
+		return { text: fallback, push: true, why: "couldn't judge; pushed as before" };
+	}
+}
+
+async function say(trigger, fallback) {
 	const prompt =
 		`You are Athena. Say ONE short sentence to the person you look after, ` +
 		`starting the conversation yourself — they did not ask you anything.\n\n` +
@@ -520,7 +559,10 @@ async function evaluateProfile(profileId, { now = new Date() } = {}) {
 	let deduped = 0;
 
 	for (const { trigger, hit } of candidates) {
-		const text = await word(trigger, hit.facts);
+		const said = await word(trigger, hit.facts);
+		const text = said.text;
+		// Her judgement rides with the observation, so the row says why it wasn't pushed.
+		const facts = trigger.judge ? { ...(hit.facts || {}), judged: { push: said.push, why: said.why || null } } : hit.facts || {};
 		const ttl = Math.min(hit.ttlMs || trigger.ttlMs, MAX_TTL_MS);
 		const uuid = randomUUID();
 
@@ -535,7 +577,7 @@ async function evaluateProfile(profileId, { now = new Date() } = {}) {
 				String(hit.dedupeKey).slice(0, 190),
 				hit.urgency || trigger.urgency,
 				text.slice(0, 500),
-				JSON.stringify(hit.facts || {}),
+				JSON.stringify(facts),
 				Math.round(ttl / 1000),
 			]
 		);
@@ -546,7 +588,7 @@ async function evaluateProfile(profileId, { now = new Date() } = {}) {
 			deduped += 1;
 			continue;
 		}
-		written.push({ uuid, trigger_id: trigger.id, text, piercesQuiet: trigger.piercesQuiet === true });
+		written.push({ uuid, trigger_id: trigger.id, text, piercesQuiet: trigger.piercesQuiet === true, push: said.push });
 	}
 
 	if (!written.length) {
@@ -556,9 +598,12 @@ async function evaluateProfile(profileId, { now = new Date() } = {}) {
 	// Quiet hours hold every push except a trigger the owner chose to let
 	// through (piercesQuiet — only freeze_risk, 2026-10-20): frozen pipes
 	// happen overnight, and a push held until morning arrives after them.
+	// A judged "not worth a push" (calendar_next_up only) stays written and
+	// visible in the app; it is just not sent to the phone, now or later.
 	let pushed = 0;
-	const due = quiet ? written.filter((n) => n.piercesQuiet) : written;
-	for (const { piercesQuiet, ...nudge } of due) {
+	const worth = written.filter((n) => n.push !== false);
+	const due = quiet ? worth.filter((n) => n.piercesQuiet) : worth;
+	for (const { piercesQuiet, push: _push, ...nudge } of due) {
 		// Best-effort by design: a nudge that was written and could not be
 		// pushed is still a nudge, and they will see it next time they open
 		// the app — exactly as before push existed.
@@ -569,7 +614,7 @@ async function evaluateProfile(profileId, { now = new Date() } = {}) {
 		if (delivery.sent > 0) pushed += 1;
 	}
 
-	return { nudges: written.map(({ piercesQuiet, ...n }) => n), pushed, held: written.length - due.length };
+	return { nudges: written.map(({ piercesQuiet, push: _push, ...n }) => n), pushed, held: worth.length - due.length, notPushed: written.length - worth.length };
 }
 
 /**
@@ -590,6 +635,7 @@ async function releaseHeld(profileId, pref, now = new Date()) {
 		`SELECT uuid, trigger_id, text FROM athena_nudge
 		 WHERE profile_id = ? AND pushed_at IS NULL AND expires_at > NOW()
 		   AND status IN ('pending', 'delivered')
+		   AND NOT (JSON_EXTRACT(facts, '$.judged.push') <=> CAST('false' AS JSON))
 		 ORDER BY created_at ASC LIMIT 20`,
 		[profileId]
 	);

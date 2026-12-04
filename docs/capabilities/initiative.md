@@ -18,7 +18,12 @@ If you turn it on, I'll say something when there's a real reason to:
 - **Something's about to start.** Ten to twenty-five minutes before an event
   on your calendar — early enough to move, late enough to matter. A flight on a
   shared calendar is not treated as your travel, and I cannot tell whether
-  anyone missed a flight from a calendar entry.
+  anyone missed a flight from a calendar entry. I decide which of these are
+  worth a notification on your phone: your own meetings and appointments, and
+  changes to the family's day (school out early, a pickup, a game), yes;
+  someone else's docs or holds on a shared calendar, no. The ones I don't send
+  are still in the app, and I keep my reason, so ask me why I didn't tell you.
+  If I can't decide, I send it.
 - **Time to leave.** For something on your calendar with an address, I work out
   the drive with traffic and tell you about twelve minutes before you'd need to
   go. With location sharing on I ask your phone where it is, only as the time

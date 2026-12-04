@@ -82,6 +82,18 @@ const TRIGGERS = [
 		urgency: "high",
 		ttlMs: 20 * MINUTE,
 		describe: "Tell me when something on my calendar is about to start.",
+		// Owner, 2026-12-03: "I don't like the constant calendar event
+		// notifications. Can Athena judge them? ... 'Kids out of school early'
+		// are good but docs on a shared calendar aren't useful." Every event
+		// is still written (nothing is dropped); her judgement only decides
+		// whether it is PUSHED, and it is saved with the nudge (facts.judged).
+		// Undecided or a model failure pushes, as before.
+		judge:
+			"Push it only if this person would want a heads-up on their phone right now: something they are " +
+			"attending or must do (their own meeting, call or appointment), or a change to the family's day " +
+			"(school out early, a pickup, a game, a closing, a deadline). Don't push someone else's item on a " +
+			"shared calendar that this person isn't part of (a colleague's docs, focus time, travel holds, " +
+			"another person's plans), a reminder-only or FYI entry, or a placeholder. When unsure, push.",
 
 		async evaluate(profileId) {
 			const { events, calendars } = await googleCalendar.collectEvents(profileId, { days: 1 });

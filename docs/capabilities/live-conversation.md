@@ -19,7 +19,19 @@ speaking and I stop straight away, so you can say "wait" or change the subject.
 While we talk I can look things up for you: your calendar, your inbox, WHOOP,
 your live heart rate if it's on, where you are right now (with location
 context on), birthdays, the weather somewhere, the web, and the home cameras if you're
-allowed to see them. I only read what you've connected. You hear "I'll check
+allowed to see them. I can also read everything a typed chat knows: the
+Guardian missions (if you're a parent on the Guardians page), your projects,
+house issues, vehicles and property taxes, the thermostats and connected car,
+who's sick in the family, your community and collections, your reminders and
+Google Tasks, your training and food log, your brokerage, and your work tools.
+And everything else the Companion app shows: the Home page (its cards, Right
+Now, your inbox, emergencies nearby, packages, weather alerts, your places),
+the news feed, what came of texts I read, the pantry and meal ideas, anyone's
+page under Family → People, the Security tab (cameras, events, kept clips and
+the Guardian Engine's checks, if you're allowed to see them), your workplaces,
+sprints and websites, what I've brought up and done lately, my dreams and
+research, and the System page (bills, service health, time saved, models,
+devices). I only read what you've connected. You hear "I'll check
 your calendar" or "let me look that up" the moment I start, "still looking" if
 it's slow, and then what I found. If an answer is slow to come you hear "hmm".
 Those lines are recordings of my own voice, so they play straight away. I can
@@ -37,7 +49,7 @@ myself, I only do once you say yes.
 You can play with me too: riddles (I'll give hints, not the answer), jokes,
 voices, and stories we tell together, which I stay inside until you step out.
 
-When you're done, say goodbye or "that's all" and I end the conversation.
+When you're done, say goodbye or "that's all" and I end the conversation. A short "yeah", "no" or "okay" doesn't end it.
 
 What we say is saved to the chat as we go: each exchange shows up once it
 finishes, and what I'm hearing and saying shows in grey while we talk. It
@@ -58,7 +70,7 @@ after two quiet minutes.
 
 On the Android app, with hands-free on (Phone & car → Hands-free), saying
 "Hey Athena" starts a live conversation, even with the screen off. It ends when
-you say goodbye or after ten seconds with nobody talking.
+you say goodbye or after ten seconds with nobody talking (twenty in the car).
 
 ## When it doesn't work
 
@@ -101,7 +113,12 @@ you say goodbye or after ten seconds with nobody talking.
 **Never sent to a model.**
 
 - Backend: `src/services/live/index.js` (system instruction, locked config,
-  `look_up` → `needs.clean`/`needs.fetch` up to `MAX_LOOKUPS` 6, `act` →
+  `look_up` → `needs.clean`/`needs.fetch` up to `MAX_LOOKUPS` 6, plus the
+  live-only sources in `src/services/live/sources.js` (missions, property, family,
+  reminders, health, money, work, home, news, texts, provisions, people,
+  security, athena, system — the chat's per-turn blocks and the Companion
+  pages' own services, as lookups; read-only, gated as the app gates them;
+  page JSON goes through `compact()`, which drops pictures, links and ids), `act` →
   `actions.attempt` + `actions.confirmVerbal` (approval `verbal`, owner
   2026-11-28; refused when no words were heard this turn), `end_conversation`
   handled by the client, look_up/act NON_BLOCKING with WHEN_IDLE results,

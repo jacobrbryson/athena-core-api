@@ -16,6 +16,12 @@ jest.mock("../selfKnowledge", () => ({ buildCapabilityBlock: jest.fn(() => "# Wh
 jest.mock("../actions", () => ({ availableFor: jest.fn(), attempt: jest.fn(), confirmVerbal: jest.fn() }));
 jest.mock("../location", () => ({ getPref: jest.fn(async () => ({ enabled: false })) }));
 jest.mock("../whereabouts", () => ({ buildContext: jest.fn() }));
+jest.mock("./sources", () => ({
+	IDS: ["missions", "property"],
+	available: jest.fn(async () => []),
+	docFor: (id) => (["missions", "property"].includes(id) ? `doc for ${id}` : null),
+	fetch: jest.fn(async (_p, asked) => asked.map((n) => `# ${n.source} block`)),
+}));
 jest.mock("../../helpers/db", () => ({ query: jest.fn(async () => [[{ full_name: "Sam Rivers" }]]) }));
 
 const gemini = require("../llm/adapters/gemini");
@@ -28,6 +34,7 @@ const { CORE_MISSION } = require("../../security/mission");
 const actions = require("../actions");
 const location = require("../location");
 const whereabouts = require("../whereabouts");
+const liveSources = require("./sources");
 const live = require(".");
 
 const SESSION = { id: 11, uuid: "s-1", profile_id: 7, mode: "companion" };
@@ -123,6 +130,16 @@ describe("lookUp", () => {
 		const out = await live.lookUp(7, { needs: "garbage" });
 		expect(needs.fetch).not.toHaveBeenCalled();
 		expect(out.result).toMatch(/can be read/);
+	});
+
+	test("missions, property and the rest are read through live/sources, only when offered", async () => {
+		liveSources.available.mockResolvedValueOnce(["missions"]);
+		needs.clean.mockReturnValue([]);
+		const out = await live.lookUp(7, { needs: [{ source: "missions" }, { source: "property" }] });
+		expect(needs.clean.mock.calls[0][1]).not.toContain("missions");
+		expect(liveSources.fetch).toHaveBeenCalledWith(7, [{ source: "missions" }], expect.any(Object));
+		expect(out.result).toContain("# missions block");
+		expect(out.result).not.toContain("# property block");
 	});
 });
 

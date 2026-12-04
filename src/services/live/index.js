@@ -28,6 +28,7 @@
  */
 const gemini = require("../llm/adapters/gemini");
 const needs = require("../needs");
+const liveSources = require("./sources");
 const messageService = require("../message");
 const memoryStore = require("../memoryStore");
 const { getMemorySummaryForProfileId } = require("../memory");
@@ -59,17 +60,21 @@ const LOCATION = "location";
 const LOCATION_DOC =
 	'`{ "source": "location" }` — where their phone is right now, as a place you can name (home, one of their places, or the nearest business), and what on their calendar is happening there.';
 
-/** The sources live can read: the chat's, plus location when it's on. */
+/**
+ * The sources live can read: the chat's, location when it's on, and the
+ * blocks chat carries on every turn (live/sources: missions, property...).
+ */
 async function sourcesFor(profileId) {
-	const [ids, locationOn] = await Promise.all([
+	const [ids, locationOn, more] = await Promise.all([
 		needs.available(profileId, { audience: "adult" }).catch(() => []),
 		require("../location").getPref(profileId).then((p) => !!p?.enabled).catch(() => false),
+		liveSources.available(profileId).catch(() => []),
 	]);
-	return locationOn ? [...ids, LOCATION] : ids;
+	return [...ids, ...(locationOn ? [LOCATION] : []), ...more];
 }
 
 function docFor(id) {
-	return id === LOCATION ? LOCATION_DOC : needs.SOURCES.find((s) => s.id === id)?.doc || id;
+	return id === LOCATION ? LOCATION_DOC : liveSources.docFor(id) || needs.SOURCES.find((s) => s.id === id)?.doc || id;
 }
 
 /**
@@ -100,7 +105,7 @@ function lookUpTool(ids, fillers = false) {
 							to: { type: "STRING", description: "calendar: last day, YYYY-MM-DD" },
 							place: { type: "STRING", description: "weather: a place, or \"home\"" },
 							when: { type: "STRING", description: "weather: an ISO date-time" },
-							query: { type: "STRING", description: "web: the search; sightings: a name or \"stranger\"; birthdays: a name, or empty" },
+							query: { type: "STRING", description: "web: the search; sightings: a name or \"stranger\"; birthdays and people: a name, or empty" },
 						},
 						required: ["source"],
 					},
@@ -135,7 +140,7 @@ function endTool() {
 	return {
 		name: END,
 		description:
-			"End the live conversation. Call it once the conversation is over: they've said goodbye, said that's all, or said to stop. Say your goodbye first.",
+			"End the live conversation. Call it only when they have clearly said goodbye, said that's all, or told you to stop. Never for a short answer, a pause, \"no\", \"okay\" or \"awesome\". Say your goodbye first.",
 		parameters: { type: "OBJECT", properties: {} },
 	};
 }
@@ -220,7 +225,9 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 			"- Be honest. If you don't know, say so; if they're wrong, say so kindly. When something fails, say only what you were told about why, and never guess at a cause or a setting.",
 			"- You're an AI and completely fine with it. Asked whether you're alive or conscious: a comfortable, light non-answer, then move on.",
 			"- Only an action that came back done has happened.",
-			`- When the conversation is over — they say bye, "that's all", "thanks, I'm good", or tell you to stop — say a short goodbye and call ${END}.`,
+			// Owner, 2026-12-03: she hung up after "Awesome.", "very interesting stuff",
+			// and a "No." that answered her own "all set with riddles?".
+			`- Only when they clearly end it — "bye", "that's all", "talk later", "I've got to go", or telling you to stop — say a short goodbye and call ${END}. A short reply ("awesome", "yeah", "no", "okay", "interesting") or a pause is not an ending: answer it, or wait for more. If you're not sure, they aren't done. Never ask whether they're all set, done, or need anything else.`,
 		].join("\n"),
 		actions,
 		ids.length
@@ -365,17 +372,20 @@ async function lookUp(profileId, raw, { timeZone, phoneLocation } = {}) {
 	const ids = await sourcesFor(profileId);
 	const asked = Array.isArray(raw?.needs) ? raw.needs : [];
 	const wantsLocation = ids.includes(LOCATION) && asked.some((n) => n?.source === LOCATION);
-	const wanted = needs.clean(asked, ids.filter((id) => id !== LOCATION), new Set(), { max: MAX_LOOKUPS });
-	if (!wanted.length && !wantsLocation) return { result: "Nothing you asked for can be read. Answer from what you have, or say you can't check that." };
-	const [got, here] = await Promise.all([
+	const extra = asked.filter((n) => n && liveSources.IDS.includes(n.source) && ids.includes(n.source));
+	const wanted = needs.clean(asked, ids.filter((id) => id !== LOCATION && !liveSources.IDS.includes(id)), new Set(), { max: MAX_LOOKUPS });
+	if (!wanted.length && !wantsLocation && !extra.length) return { result: "Nothing you asked for can be read. Answer from what you have, or say you can't check that." };
+	const zone = isZone(timeZone) ? timeZone : undefined;
+	const [got, here, more] = await Promise.all([
 		wanted.length
 			? needs.fetch(profileId, wanted, { audience: "adult", timeZone: isZone(timeZone) ? timeZone : undefined })
 			: { blocks: [], sources: [] },
 		wantsLocation
 			? require("../whereabouts").buildContext(profileId, "", { audience: "adult", force: true, phone: phoneLocation }).catch(() => null)
 			: null,
+		extra.length ? liveSources.fetch(profileId, extra.slice(0, MAX_LOOKUPS), { timeZone: zone }) : [],
 	]);
-	const blocks = [...got.blocks, ...(here ? [here] : wantsLocation ? ["# Where they are\nThe phone didn't give a location. Say you couldn't get it."] : [])];
+	const blocks = [...got.blocks, ...more, ...(here ? [here] : wantsLocation ? ["# Where they are\nThe phone didn't give a location. Say you couldn't get it."] : [])];
 	return {
 		result: blocks.length ? [`${nowLine(timeZone)} Dates and "today" in what follows don't change that.`, ...blocks].join("\n\n") : "That came back empty. Say you couldn't find it; don't guess.",
 		sources: got.sources,
@@ -448,6 +458,7 @@ const REPORT_FIELDS = {
 	turns: "number", interruptions: "number", gateOpens: "number", reconnects: "number",
 	lookups: "number", actions: "number", fillers: "number", location: "label", endedBy: "label", echoMean: "number", echoMax: "number",
 	micMaxWhileSpeaking: "number", firstSoundMs: "numbers", voiceFilter: "number", voiceConfidence: "number",
+	quietWordsMs: "number", quietSoundMs: "number",
 };
 const LABELS = {
 	endedBy: new Set(["goodbye", "quiet", "stopped", "connect failed", "error"]),

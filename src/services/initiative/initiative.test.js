@@ -370,6 +370,44 @@ describe("evaluateProfile", () => {
 		expect(out.nudges[0].text).toMatch(/Standup/);
 	});
 
+	test("a calendar event she judges not worth a push is still written, with her reason, but not pushed", async () => {
+		// Owner, 2026-12-03: a colleague's docs on a shared calendar aren't worth a notification.
+		db();
+		googleCalendar.collectEvents.mockResolvedValue({ events: [event(15, { title: "Laura-Docs", shared: true, calendar: "Ide Travel" })], calendars: [] });
+		llm.generateJson.mockResolvedValue({ data: { push: false, why: "a colleague's item", text: "Laura-Docs starts soon." } });
+		const out = await initiative.evaluateProfile(PROFILE);
+
+		expect(out.nudges).toHaveLength(1);
+		expect(out.notPushed).toBe(1);
+		expect(push.deliverNudge).not.toHaveBeenCalled();
+		const insert = pool.query.mock.calls.find((c) => c[0].includes("INSERT IGNORE INTO athena_nudge"));
+		expect(JSON.parse(insert[1][6]).judged).toEqual({ push: false, why: "a colleague's item" });
+	});
+
+	test("an important calendar event is pushed", async () => {
+		db();
+		googleCalendar.collectEvents.mockResolvedValue({ events: [event(15, { title: "Kids out of school early" })], calendars: [] });
+		llm.generateJson.mockResolvedValue({ data: { push: true, why: "family schedule change", text: "School lets out early today." } });
+		const out = await initiative.evaluateProfile(PROFILE);
+		expect(out.notPushed).toBe(0);
+		expect(push.deliverNudge).toHaveBeenCalledTimes(1);
+	});
+
+	test("when the judgement can't be made, it pushes as before", async () => {
+		db();
+		googleCalendar.collectEvents.mockResolvedValue({ events: [event(15)], calendars: [] });
+		llm.generateJson.mockRejectedValue(new Error("no model available"));
+		await initiative.evaluateProfile(PROFILE);
+		expect(push.deliverNudge).toHaveBeenCalledTimes(1);
+	});
+
+	test("a held push released later never includes one judged not worth pushing", async () => {
+		db();
+		await initiative.releaseHeld(PROFILE, PREF_ON).catch(() => null);
+		const select = pool.query.mock.calls.find((c) => c[0].includes("pushed_at IS NULL") && c[0].includes("SELECT uuid"));
+		expect(select[0]).toContain("$.judged.push");
+	});
+
 	test("wording runs on the local-first task, not the frontier one", async () => {
 		db();
 		googleCalendar.collectEvents.mockResolvedValue({ events: [event(15)], calendars: [] });
