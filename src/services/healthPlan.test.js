@@ -198,9 +198,9 @@ test('history covers the full days before today plus today, and water alone isn\
   db.query.mockReset();
 });
 
-test('targets reject an upside-down weight range', async () => {
-  await expect(healthPlan.saveTargets(42, { target_weight_low_kg: 91, target_weight_high_kg: 88 })).rejects.toThrow('low end');
+test('targets reject out-of-range values', async () => {
   await expect(healthPlan.saveTargets(42, { protein_g: 5000 })).rejects.toThrow('protein g');
+  await expect(healthPlan.saveTargets(42, { start_lean_mass_kg: 5 })).rejects.toThrow('start lean mass kg');
   expect(db.query).not.toHaveBeenCalled();
 });
 
@@ -211,14 +211,8 @@ test('saving targets changes only the fields sent, so the two forms do not clear
   expect(sql).toContain('(profile_id, target_body_fat_percent, target_lean_mass_kg)');
   expect(sql).not.toContain('calories');
   expect(params).toEqual([42, 14, 80]);
-  expect(t).toMatchObject({ calories: 2800, target_body_fat_percent: 14, target_lean_mass_kg: 80, target_weight_low_kg: null });
+  expect(t).toMatchObject({ calories: 2800, target_body_fat_percent: 14, target_lean_mass_kg: 80, target_weight_kg: null });
   await expect(healthPlan.saveTargets(42, { target_body_fat_percent: 90 })).rejects.toThrow('target body fat percent');
-});
-
-test('one end of the weight range is checked against the saved other end', async () => {
-  db.query.mockResolvedValueOnce([[{ target_weight_low_kg: '85.00', target_weight_high_kg: '88.00' }]]);
-  await expect(healthPlan.saveTargets(42, { target_weight_high_kg: 80 })).rejects.toThrow('low end');
-  expect(db.query).toHaveBeenCalledTimes(1);
 });
 
 test('a server without the tables reads as nothing set up', async () => {

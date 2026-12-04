@@ -36,11 +36,16 @@ const TARGETS = {
 	fat_g: [0, 400],
 	water_oz: [8, 400],
 	sleep_hours: [4, 12],
-	target_weight_low_kg: [25, 300],
-	target_weight_high_kg: [25, 300],
-	// Body-composition goals (owner, 2026-12-04), shown as progress on the Health page.
+	// Body goals (owner, 2026-12-04), shown as progress on the Health page:
+	// each a goal and where it started from, so progress has a direction. The
+	// old weight range (target_weight_low/high_kg) read "185–200" as reached at
+	// 196.5 when the goal was 200; migration 0133 replaced it.
+	target_weight_kg: [25, 300],
+	start_weight_kg: [25, 300],
 	target_body_fat_percent: [3, 60],
+	start_body_fat_percent: [3, 60],
 	target_lean_mass_kg: [20, 200],
+	start_lean_mass_kg: [20, 200],
 };
 /** Field -> [min, max] for one logged entry. */
 const ENTRY = {
@@ -259,15 +264,7 @@ async function targets(profileId) {
 async function saveTargets(profileId, body = {}) {
 	const given = Object.keys(TARGETS).filter((k) => Object.prototype.hasOwnProperty.call(body || {}, k));
 	const values = bounded(body || {}, Object.fromEntries(given.map((k) => [k, TARGETS[k]])));
-	const upsideDown = (low, high) => low != null && high != null && low > high;
-	const LOW = "target_weight_low_kg", HIGH = "target_weight_high_kg";
-	if (upsideDown(values[LOW], values[HIGH])) throw badRequest("The low end of the target weight is above the high end.");
 	if (!given.length) return targets(profileId);
-	if ((LOW in values) !== (HIGH in values)) {
-		const now = await targets(profileId);
-		const low = LOW in values ? values[LOW] : now?.[LOW], high = HIGH in values ? values[HIGH] : now?.[HIGH];
-		if (upsideDown(low, high)) throw badRequest("The low end of the target weight is above the high end.");
-	}
 	await pool.query(
 		`INSERT INTO nutrition_target (profile_id, ${given.join(", ")}) VALUES (?, ${given.map(() => "?").join(", ")})
 		 ON DUPLICATE KEY UPDATE ${given.map((f) => `${f} = VALUES(${f})`).join(", ")}`,
@@ -569,9 +566,10 @@ async function buildContext(profileId, { message, audience, force = false, today
 		lines.push(`Food logged today (${food?.date}, by the person — Athena can't see meals they didn't log): ${of(t.calories, tgt?.calories, "kcal")}, protein ${of(t.protein_g, tgt?.protein_g, "g")}, carbs ${of(t.carbs_g, tgt?.carbs_g, "g")}, fat ${of(t.fat_g, tgt?.fat_g, "g")}, water ${of(t.water_oz, tgt?.water_oz, "oz")}.`);
 		for (const e of (food?.entries || []).slice(-12)) lines.push(`- ${e.label}${e.calories != null ? `, ${e.calories} kcal` : ""}${e.protein_g != null ? `, ${e.protein_g} g protein` : ""}${e.water_oz != null ? `, ${e.water_oz} oz water` : ""}`);
 		if (tgt?.sleep_hours) lines.push(`Sleep target: ${tgt.sleep_hours} h.`);
-		if (tgt?.target_weight_low_kg) lines.push(`Target weight: ${Math.round(tgt.target_weight_low_kg * 2.20462)}${tgt.target_weight_high_kg ? `–${Math.round(tgt.target_weight_high_kg * 2.20462)}` : ""} lb.`);
-		if (tgt?.target_body_fat_percent) lines.push(`Target body fat: ${tgt.target_body_fat_percent}%.`);
-		if (tgt?.target_lean_mass_kg) lines.push(`Target lean mass: ${Math.round(tgt.target_lean_mass_kg * 2.20462)} lb.`);
+		const lb = (kg) => Math.round(kg * 2.20462);
+		if (tgt?.target_weight_kg) lines.push(`Target weight: ${lb(tgt.target_weight_kg)} lb${tgt.start_weight_kg ? ` (started from ${lb(tgt.start_weight_kg)} lb)` : ""}.`);
+		if (tgt?.target_body_fat_percent) lines.push(`Target body fat: ${tgt.target_body_fat_percent}%${tgt.start_body_fat_percent ? ` (started from ${tgt.start_body_fat_percent}%)` : ""}.`);
+		if (tgt?.target_lean_mass_kg) lines.push(`Target lean mass: ${lb(tgt.target_lean_mass_kg)} lb${tgt.start_lean_mass_kg ? ` (started from ${lb(tgt.start_lean_mass_kg)} lb)` : ""}.`);
 	}
 	if (!lines.length) return null;
 	const studied = await require("./research/fuel").promptLine(profileId, message);
