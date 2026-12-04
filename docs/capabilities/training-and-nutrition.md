@@ -6,7 +6,7 @@ where: Health page → Training Program card (Week N of N) and Nutrition card (T
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight]
+triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
 ---
 
 ## What I can do
@@ -19,7 +19,10 @@ for a run, cycling for a ride), and you can tick or skip any day yourself.
 
 I also keep your daily targets (calories, protein, carbs, fat, water, sleep
 and a target weight range) and what you log eating and drinking, and show
-today's totals against them as rings.
+today's totals against them as rings. Beside the target weight you can set a
+target body fat percentage and a target lean mass; the Progress card shows how
+far along you are on each, counted from your earliest scale reading in the last
+90 days, and how much is left (or "reached").
 
 You can log food by talking to me: "log my usual breakfast", "I had two eggs
 and toast, log it". I put it on a card with what I'll log; you approve it, or
@@ -86,8 +89,11 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   starts a new one; "Logged lately" stars a food), **Meals** (everything logged,
   by day; tap one to open that day), **Targets**, and **Reports** (averages, a
   day-by-day table, what you log most). The time range is under the title.
-- **Targets:** the Nutrition page → **Targets** tab (or "Set a target" under
-  Progress).
+- **Targets:** the Nutrition page → **Targets** tab for the daily ones.
+- **Body targets:** the Progress card → **Edit targets** (top right) sets the
+  target weight (one number or a range), target body fat (%) and target lean
+  mass (lb). Each shows now, the goal, a progress bar and what's left on the
+  right of the card; the Body Fat chart draws the body-fat goal as a dashed line.
 - **On Home:** the Nutrition tile in the row of numbers (right after Recovery & sleep) shows
   today's calories with the calorie target under it (marked with a checkered
   flag), and rings for carbs, protein
@@ -145,6 +151,9 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - The wellness read (energy, immune readiness, sleep quality, stress) is
   arithmetic on WHOOP against your own week — a reason to pay attention, never
   a diagnosis. There's no mood tracking behind "Energy".
+- Progress toward a body target starts from the earliest reading in the last
+  90 days, so it resets as old readings age out. Lean mass needs a scale that
+  reports it.
 - Weight and body-fat history reaches back 90 days; strength and cardio come
   from recorded WHOOP workouts.
 
@@ -162,5 +171,6 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Favorites + corrections (migration `0074_nutrition_favorites`: `nutrition_favorite`, `nutrition_entry.source/serving/barcode`): `GET /dashboard/health/nutrition?date=&today=` (a past day's log), `PATCH /dashboard/health/nutrition/:uuid`, `POST /dashboard/health/favorites`, `DELETE /dashboard/health/favorites/:uuid`, `POST /dashboard/health/favorites/:uuid/log`. The nutrition payload also carries `recent` (`healthPlan.recentFoods`: last 25 distinct labels, case-insensitive, not starred, from the newest 400 entries); logging one is a plain `POST /dashboard/health/nutrition` with source `manual`. An entry is starred when a favorite has its label; correcting a starred entry updates the favorite.
 - Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
 - Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.
+- Body targets (2026-12-04): migration `0132_body_targets` adds `nutrition_target.target_body_fat_percent` / `target_lean_mass_kg`. `saveTargets` now writes only the fields sent (the daily form and `BodyTargetsEditor` each save their own); `targets()` reads `SELECT *` so the page still loads before the migration. UI: `BodyTargetsEditor`, `towardGoal`, `GoalRow` in `HealthPage.tsx`.
 - Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodLog.test.js`
 - Notes: "done" from WHOOP is computed on read from `athena_workout` (via `workoutHistory.list`), never stored, so a deleted workout can't leave a stale tick. The client sends its local date (`today=`) because the server can't know the person's day. Hero image: `companion/public/assets/heart.png`.

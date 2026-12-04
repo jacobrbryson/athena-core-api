@@ -38,6 +38,9 @@ const TARGETS = {
 	sleep_hours: [4, 12],
 	target_weight_low_kg: [25, 300],
 	target_weight_high_kg: [25, 300],
+	// Body-composition goals (owner, 2026-12-04), shown as progress on the Health page.
+	target_body_fat_percent: [3, 60],
+	target_lean_mass_kg: [20, 200],
 };
 /** Field -> [min, max] for one logged entry. */
 const ENTRY = {
@@ -242,22 +245,33 @@ async function markSession(profileId, sessionUuid, { date, status } = {}) {
 // ---------------------------------------------------------------------------
 
 async function targets(profileId) {
-	const [rows] = await pool.query(`SELECT ${Object.keys(TARGETS).join(", ")} FROM nutrition_target WHERE profile_id = ?`, [profileId]);
+	// SELECT * so a column a migration hasn't added yet reads as no target instead of failing the page.
+	const [rows] = await pool.query(`SELECT * FROM nutrition_target WHERE profile_id = ?`, [profileId]);
 	if (!rows.length) return null;
 	return Object.fromEntries(Object.keys(TARGETS).map((k) => [k, num(rows[0][k])]));
 }
 
-/** Replace the person's targets. Blank fields clear that target. */
+/**
+ * Change the person's targets. Only the fields sent change — the daily
+ * targets form and the body-composition form each save their own — and a
+ * field sent blank clears that target.
+ */
 async function saveTargets(profileId, body = {}) {
-	const values = bounded(body, TARGETS);
-	if (values.target_weight_low_kg !== null && values.target_weight_high_kg !== null && values.target_weight_low_kg > values.target_weight_high_kg) {
-		throw badRequest("The low end of the target weight is above the high end.");
+	const given = Object.keys(TARGETS).filter((k) => Object.prototype.hasOwnProperty.call(body || {}, k));
+	const values = bounded(body || {}, Object.fromEntries(given.map((k) => [k, TARGETS[k]])));
+	const upsideDown = (low, high) => low != null && high != null && low > high;
+	const LOW = "target_weight_low_kg", HIGH = "target_weight_high_kg";
+	if (upsideDown(values[LOW], values[HIGH])) throw badRequest("The low end of the target weight is above the high end.");
+	if (!given.length) return targets(profileId);
+	if ((LOW in values) !== (HIGH in values)) {
+		const now = await targets(profileId);
+		const low = LOW in values ? values[LOW] : now?.[LOW], high = HIGH in values ? values[HIGH] : now?.[HIGH];
+		if (upsideDown(low, high)) throw badRequest("The low end of the target weight is above the high end.");
 	}
-	const fields = Object.keys(TARGETS);
 	await pool.query(
-		`INSERT INTO nutrition_target (profile_id, ${fields.join(", ")}) VALUES (?, ${fields.map(() => "?").join(", ")})
-		 ON DUPLICATE KEY UPDATE ${fields.map((f) => `${f} = VALUES(${f})`).join(", ")}`,
-		[profileId, ...fields.map((f) => values[f])],
+		`INSERT INTO nutrition_target (profile_id, ${given.join(", ")}) VALUES (?, ${given.map(() => "?").join(", ")})
+		 ON DUPLICATE KEY UPDATE ${given.map((f) => `${f} = VALUES(${f})`).join(", ")}`,
+		[profileId, ...given.map((f) => values[f])],
 	);
 	return targets(profileId);
 }
@@ -556,6 +570,8 @@ async function buildContext(profileId, { message, audience, force = false, today
 		for (const e of (food?.entries || []).slice(-12)) lines.push(`- ${e.label}${e.calories != null ? `, ${e.calories} kcal` : ""}${e.protein_g != null ? `, ${e.protein_g} g protein` : ""}${e.water_oz != null ? `, ${e.water_oz} oz water` : ""}`);
 		if (tgt?.sleep_hours) lines.push(`Sleep target: ${tgt.sleep_hours} h.`);
 		if (tgt?.target_weight_low_kg) lines.push(`Target weight: ${Math.round(tgt.target_weight_low_kg * 2.20462)}${tgt.target_weight_high_kg ? `–${Math.round(tgt.target_weight_high_kg * 2.20462)}` : ""} lb.`);
+		if (tgt?.target_body_fat_percent) lines.push(`Target body fat: ${tgt.target_body_fat_percent}%.`);
+		if (tgt?.target_lean_mass_kg) lines.push(`Target lean mass: ${Math.round(tgt.target_lean_mass_kg * 2.20462)} lb.`);
 	}
 	if (!lines.length) return null;
 	const studied = await require("./research/fuel").promptLine(profileId, message);

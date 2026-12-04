@@ -204,6 +204,23 @@ test('targets reject an upside-down weight range', async () => {
   expect(db.query).not.toHaveBeenCalled();
 });
 
+test('saving targets changes only the fields sent, so the two forms do not clear each other', async () => {
+  db.query.mockResolvedValueOnce([{}]).mockResolvedValueOnce([[{ calories: 2800, target_body_fat_percent: '14.0', target_lean_mass_kg: '80.00' }]]);
+  const t = await healthPlan.saveTargets(42, { target_body_fat_percent: 14, target_lean_mass_kg: 80 });
+  const [sql, params] = db.query.mock.calls[0];
+  expect(sql).toContain('(profile_id, target_body_fat_percent, target_lean_mass_kg)');
+  expect(sql).not.toContain('calories');
+  expect(params).toEqual([42, 14, 80]);
+  expect(t).toMatchObject({ calories: 2800, target_body_fat_percent: 14, target_lean_mass_kg: 80, target_weight_low_kg: null });
+  await expect(healthPlan.saveTargets(42, { target_body_fat_percent: 90 })).rejects.toThrow('target body fat percent');
+});
+
+test('one end of the weight range is checked against the saved other end', async () => {
+  db.query.mockResolvedValueOnce([[{ target_weight_low_kg: '85.00', target_weight_high_kg: '88.00' }]]);
+  await expect(healthPlan.saveTargets(42, { target_weight_high_kg: 80 })).rejects.toThrow('low end');
+  expect(db.query).toHaveBeenCalledTimes(1);
+});
+
 test('a server without the tables reads as nothing set up', async () => {
   db.query.mockRejectedValue(Object.assign(new Error('no table'), { code: 'ER_NO_SUCH_TABLE' }));
   await expect(healthPlan.overview(42, { today: '2026-10-13' })).resolves.toEqual({ program: null, targets: null, nutrition: null });
