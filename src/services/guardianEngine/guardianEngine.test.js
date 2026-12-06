@@ -647,6 +647,16 @@ describe("evening and morning reports", () => {
 		);
 	});
 
+	test("6 AM says when the cameras saw someone they couldn't make out, apart from strangers", async () => {
+		const h = reportHarness();
+		await h.ready;
+		h.db.strangers = { count: 0, firstAt: null, camera: null, unsure: { count: 1, firstAt: at("2026-10-24T01:05:00-04:00"), camera: "Driveway" } };
+		h.advance("2026-10-24T06:00:30-04:00");
+		await h.engine.plan();
+		expect(h.deliveries.at(-1).text).toMatch(/the cameras saw someone they couldn't make out once \(first at 1:05 AM on the Driveway\)\.$/);
+		expect(h.deliveries.at(-1).text).not.toMatch(/stranger/);
+	});
+
 	test("6 AM with the door still open says so", async () => {
 		const h = reportHarness();
 		await h.ready;

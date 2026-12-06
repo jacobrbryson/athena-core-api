@@ -124,19 +124,31 @@ async function scheduledRuns(householdId, protocolId) {
 /**
  * Strangers the cameras logged between two times (sightings, migration 0083),
  * counted per visit — frames closer than half an hour apart are one stranger —
- * so a person on the porch for ten frames is "once", not "ten times".
+ * so a person on the porch for ten frames is "once", not "ten times". People
+ * the camera couldn't make out (label "unsure", 2026-12-06) are counted
+ * apart, so the report says so instead of calling them strangers or dropping them.
  */
 async function overnightStrangers(from, to) {
-	const [rows] = await pool.query("SELECT seen_at, device_name FROM athena_sighting WHERE label = 'stranger' AND seen_at BETWEEN ? AND ? ORDER BY seen_at LIMIT 200", [from, to]);
-	if (!rows.length) return null;
-	let count = 0;
-	let last = -Infinity;
-	for (const r of rows) {
-		const t = new Date(r.seen_at).getTime();
-		if (t - last > 30 * 60_000) count += 1;
-		last = t;
-	}
-	return { count, firstAt: new Date(rows[0].seen_at), camera: rows[0].device_name || null };
+	const [rows] = await pool.query("SELECT seen_at, device_name, label FROM athena_sighting WHERE label IN ('stranger', 'unsure') AND seen_at BETWEEN ? AND ? ORDER BY seen_at LIMIT 400", [from, to]);
+	const visits = (list) => {
+		let count = 0;
+		let last = -Infinity;
+		for (const r of list) {
+			const t = new Date(r.seen_at).getTime();
+			if (t - last > 30 * 60_000) count += 1;
+			last = t;
+		}
+		return count;
+	};
+	const sure = rows.filter((r) => r.label !== "unsure");
+	const unsure = rows.filter((r) => r.label === "unsure");
+	if (!sure.length && !unsure.length) return null;
+	return {
+		count: visits(sure),
+		firstAt: sure.length ? new Date(sure[0].seen_at) : null,
+		camera: sure[0]?.device_name || null,
+		unsure: unsure.length ? { count: visits(unsure), firstAt: new Date(unsure[0].seen_at), camera: unsure[0].device_name || null } : null,
+	};
 }
 
 async function insertObservation(o) {

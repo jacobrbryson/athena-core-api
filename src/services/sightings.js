@@ -16,7 +16,9 @@
  *
  * What is kept: rows and frames for 30 days (owner's choice), then purged
  * nightly. A frame in which nothing was seen is deleted straight away.
- * Removing a subject deletes its sightings. Strangers stay "stranger": a
+ * Removing a subject deletes its sightings. A person nobody can name is
+ * "stranger" when clearly seen, "unsure" when the camera couldn't make them
+ * out (UNSURE below). Neither is matched against anything else: a
  * face that is not in the gallery is never matched against anything else —
  * only the owner naming a row ("This is…", teachFromSighting) changes one.
  */
@@ -42,6 +44,21 @@ const STRANGE_CAR = "strange car";
  * recorded". A half-hour run would fold a whole evening of visitors into one.
  */
 const EVERY_EVENT = new Set(["stranger", STRANGE_CAR]);
+/**
+ * A person the camera couldn't make out: too far, facing away, half hidden or
+ * dark. Owner-approved 2026-12-06 (docs/architecture/sightings-v2.md, phase 0):
+ * "stranger" used to mean both "clearly not anyone we know" and "couldn't
+ * tell", and most of the second kind were the family. An unsure person is
+ * still logged, still nameable with This is…, and a stranger rule still
+ * fires on it — worded as someone the camera couldn't make out — so nothing
+ * that used to reach the owner is dropped.
+ */
+const UNSURE = "unsure";
+/** A "stranger" the model is less sure of than this is logged as unsure. */
+const UNSURE_BELOW = 0.7;
+/** The labels a stranger rule, the stranger filter and the morning report cover. */
+const UNKNOWN_PEOPLE = ["stranger", UNSURE];
+const UNSURE_WORDS = "someone the camera couldn't make out";
 const RETENTION_DAYS = 30;
 const MAX_PHOTOS_PER_SUBJECT = 3;
 const MAX_SUBJECTS_IN_PROMPT = 24;
@@ -136,7 +153,7 @@ function cleanSubject(body, partial = false) {
 	if (!partial || body.name !== undefined) {
 		const name = clip(body.name, 60);
 		if (!name) throw bad("Give them a name.");
-		if (/^(stranger|unknown)/i.test(name)) throw bad("That name is reserved for people Athena doesn't know.");
+		if (/^(stranger|unknown|unsure)/i.test(name)) throw bad("That name is reserved for people Athena doesn't know.");
 		out.name = name;
 	}
 	if (!partial || body.kind !== undefined) {
@@ -173,6 +190,8 @@ async function removeSubject(uuid) {
 	await pool.query("DELETE FROM athena_sighting_subject_photo WHERE subject_id = ?", [row.id]);
 	await pool.query("DELETE FROM athena_sighting_person_link WHERE subject_id = ?", [row.id]);
 	await pool.query("DELETE FROM athena_sighting_subject WHERE id = ?", [row.id]);
+	// Labelled yardstick frames that name them go too (services/sightingsEval.js).
+	await require("./sightingsEval").forgetSubject(row.uuid);
 	photoCache.clear();
 }
 
@@ -283,11 +302,11 @@ ${lines.length ? lines.join("\n") : "(none yet)"}
 For each subject in the frame:
 - name: the known subject's exact name, ONLY when it clearly matches its reference photos or description; otherwise "".
 - kind: person, animal, vehicle or package.
-- label: the name if matched; otherwise a short generic label — "stranger" for any person who is not a known subject, "package" for any package, else e.g. "unknown dog", "deer", "white pickup".
+- label: the name if matched; otherwise a short generic label — for a person who is not a known subject, "stranger" ONLY when you can see them well enough (face, or the whole body up close in good light) to be sure they are none of the known subjects, and "unsure" when you can't tell who it is (far away, facing away, seen from above, partly hidden, dark); "package" for any package; else e.g. "unknown dog", "deer", "white pickup".
 - zone: ${zones.length ? `exactly one of ${zones.map((z) => `"${z.name}"${z.description ? ` (${z.description})` : ""}`).join(", ")}, or "" if unsure` : `""`}.
 - where: a few words on where in the scene, e.g. "by the back fence", "on the driveway"; for a package, what it looks like and where, e.g. "small brown box on the doormat".
 - confidence: 0 to 1, how sure you are of the name (or of the label if unnamed).
-Never guess a name from a partial view, darkness or distance — use the generic label instead. Don't describe people beyond that.
+Never guess a name from a partial view, darkness or distance — say "unsure" instead. Don't describe people beyond that.
 A package being carried counts only once it has been put down. If nothing alive, no vehicle and no package is visible, return an empty list.
 Return ONLY JSON matching: ${JSON.stringify(FRAME_SCHEMA)}`;
 	const { data } = await llm.generateJson({
@@ -321,11 +340,14 @@ function cleanSubjects(raw, gallery, zones) {
 		}
 		const match = byName.get(String(s.name || "").trim().toLowerCase()) || byName.get(String(s.label || "").trim().toLowerCase());
 		const subject = match && match.kind === s.kind ? match : null;
-		let label = subject ? subject.name : clip(s.label, 60) || (s.kind === "person" ? "stranger" : `unknown ${s.kind}`);
-		// A person the gallery doesn't hold is a stranger, whatever else the model called them.
-		if (!subject && s.kind === "person") label = "stranger";
-		if (!subject && byName.has(label.toLowerCase())) label = `unknown ${s.kind}`;
 		const confidence = Number(s.confidence);
+		let label = subject ? subject.name : clip(s.label, 60) || (s.kind === "person" ? "stranger" : `unknown ${s.kind}`);
+		// A person the gallery doesn't hold is a stranger or unsure, whatever else
+		// the model called them: unsure when it said so or wasn't confident.
+		if (!subject && s.kind === "person") {
+			const saidUnsure = /^(unsure|unknown|someone|person)\b/i.test(String(s.label || "").trim());
+			label = saidUnsure || (Number.isFinite(confidence) && confidence < UNSURE_BELOW) ? UNSURE : "stranger";
+		} else if (!subject && (byName.has(label.toLowerCase()) || /^(stranger|unsure)$/i.test(label))) label = `unknown ${s.kind}`;
 		out.push({
 			subject,
 			label,
@@ -408,8 +430,9 @@ const shape = (r) => ({
 async function list({ label = null, limit = 50, offset = 0, subjectId = null } = {}) {
 	const lim = Math.min(Math.max(Number(limit) || 50, 1), 200);
 	const skip = Math.max(0, Math.min(Number(offset) || 0, 100000));
-	const where = subjectId ? "WHERE j.uuid = ?" : label ? "WHERE s.label = ?" : "";
-	const args = subjectId ? [subjectId] : label ? [label] : [];
+	const labels = label == null ? null : [].concat(label);
+	const where = subjectId ? "WHERE j.uuid = ?" : labels ? `WHERE s.label IN (${labels.map(() => "?").join(", ")})` : "";
+	const args = subjectId ? [subjectId] : labels || [];
 	const [rows] = await pool.query(
 		`SELECT s.*, j.uuid AS subject_uuid FROM athena_sighting s
 		 LEFT JOIN athena_sighting_subject j ON j.id = s.subject_id
@@ -421,10 +444,10 @@ async function list({ label = null, limit = 50, offset = 0, subjectId = null } =
 
 async function page({ filter = "all", page = 1 } = {}) {
 	const current = Math.max(1, Math.min(Number.parseInt(page, 10) || 1, 10000));
-	const label = filter === "stranger" || filter === PACKAGE ? filter : null;
+	const label = filter === "stranger" || filter === UNSURE || filter === PACKAGE ? filter : null;
 	const subjectId = filter !== "all" && !label ? String(filter) : null;
 	if (subjectId && !/^[0-9a-f-]{36}$/i.test(subjectId)) throw bad("Invalid sighting filter.");
-	const where = subjectId ? "WHERE j.uuid = ?" : label ? "WHERE s.label = ?" : "";
+	const where = subjectId ? "WHERE j.uuid = ?" : label ? "WHERE s.label IN (?)" : "";
 	const args = subjectId ? [subjectId] : label ? [label] : [];
 	const [[{ total }]] = await pool.query(`SELECT COUNT(*) AS total FROM athena_sighting s LEFT JOIN athena_sighting_subject j ON j.id = s.subject_id ${where}`, args);
 	const pages = Math.max(1, Math.ceil(Number(total) / 10));
@@ -561,8 +584,9 @@ async function chatBlock(query, { timeZone } = {}) {
 	const q = String(query || "").trim().slice(0, 60);
 	const gallery = await listSubjects();
 	const subject = q ? gallery.find((s) => s.name.toLowerCase() === q.toLowerCase()) || gallery.find((s) => q.toLowerCase().includes(s.name.toLowerCase())) : null;
-	const label = subject ? subject.name : /stranger/i.test(q) ? "stranger" : /package|parcel|delivery|deliveries|box/i.test(q) ? PACKAGE : null;
-	const rows = await list({ label, limit: label ? 8 : 20 });
+	const label = subject ? subject.name : /stranger|unsure|unknown|someone|anyone/i.test(q) ? "stranger" : /package|parcel|delivery|deliveries|box/i.test(q) ? PACKAGE : null;
+	// Asking about strangers covers the people the cameras couldn't make out too.
+	const rows = await list({ label: label === "stranger" ? UNKNOWN_PEOPLE : label, limit: label ? 8 : 20 });
 	const names = gallery.map((s) => `${s.name} (${s.kind})`).join(", ") || "nobody yet";
 	const head = [`# Home camera sightings (last ${RETENTION_DAYS} days kept)`, `Known to the cameras: ${names}.`];
 	if (q && !label) head.push(`"${q}" is not in the camera gallery, so the cameras can't recognise them by name.`);
@@ -570,8 +594,8 @@ async function chatBlock(query, { timeZone } = {}) {
 	return [
 		...head,
 		label ? `Most recent sightings of ${label}, newest first:` : "Most recent sightings, newest first:",
-		...rows.map((r) => `- ${localTime(new Date(r.seenAt), timeZone)} — ${r.label}${r.camera ? ` on the ${r.camera} camera` : ""}${r.where ? `, ${r.where}` : ""}${r.zone ? ` (${r.zone})` : ""}${r.confidence != null && r.confidence < 0.6 ? " (not sure)" : ""}`),
-		"These are camera sightings with the model's best identification — say so if one is marked not sure.",
+		...rows.map((r) => `- ${localTime(new Date(r.seenAt), timeZone)} — ${r.label === UNSURE ? `${UNSURE_WORDS} (a person; may be family)` : r.label}${r.camera ? ` on the ${r.camera} camera` : ""}${r.where ? `, ${r.where}` : ""}${r.zone ? ` (${r.zone})` : ""}${r.confidence != null && r.confidence < 0.6 ? " (not sure)" : ""}`),
+		"These are camera sightings with the model's best identification — say so if one is marked not sure. Someone the camera couldn't make out is not a stranger: it is often family seen from far away or behind.",
 	].join("\n");
 }
 
@@ -623,6 +647,7 @@ async function setRuleEnabled(profileId, uuid, enabled) {
 const matchesSubject = (rule, s) => {
 	if (rule.subject_id) return Number(s.subject_id) === Number(rule.subject_id);
 	if (rule.label === STRANGE_CAR) return s.kind === "vehicle" && !s.subject_id;
+	if (rule.label === "stranger") return UNKNOWN_PEOPLE.includes(s.label);
 	return s.label === rule.label;
 };
 
@@ -667,10 +692,13 @@ async function activeAlerts(profileId, { now = new Date() } = {}) {
 			if (new Date(start.seen_at) - new Date(h.seen_at) > OCCURRENCE_GAP_MS) break;
 			start = h;
 		}
-		out.push({ rule: rule.uuid, occurrence: start.uuid, latest: hits[0] });
+		out.push({ rule: rule.uuid, occurrence: start.uuid, latest: forAlert(hits[0]) });
 	}
 	return out;
 }
+
+/** The row as the alert words it: an unsure person is "someone the camera couldn't make out", never "unsure was seen". */
+const forAlert = (s) => (s.label === UNSURE ? { ...s, label: UNSURE_WORDS } : s);
 
 /** The dedupe key initiative's sighting_alert trigger makes for one alert on its own. */
 const alertKey = (rule, occurrence) => `sighting:${createHash("sha1").update(`${rule}@${occurrence}`).digest("hex")}`;
@@ -688,7 +716,7 @@ async function oldestUnsaid(profileId, rules, rows, { now, since }) {
 		if (now - new Date(s.seen_at) > OCCURRENCE_GAP_MS) continue;
 		for (const rule of rules) {
 			if (beforeRule(rule, s)) continue;
-			if (matches(rule, s) && !keys.has(alertKey(rule.uuid, s.event_id))) return { rule: rule.uuid, occurrence: s.event_id, latest: s };
+			if (matches(rule, s) && !keys.has(alertKey(rule.uuid, s.event_id))) return { rule: rule.uuid, occurrence: s.event_id, latest: forAlert(s) };
 		}
 	}
 	return null;
@@ -718,6 +746,6 @@ module.exports = {
 	listZones, setZones,
 	identify, cleanSubjects, record, list, page, openFrame, chatBlock, teachFromSighting, addEntityFromSighting,
 	listRules, createRule, setRuleEnabled, removeRule, profilesToAlert, activeAlerts, matches, alertKey,
-	prune, RETENTION_DAYS, KINDS, FRAME_KINDS, PACKAGE, STRANGE_CAR, storage: () => storage(), BUCKET,
+	prune, RETENTION_DAYS, KINDS, FRAME_KINDS, PACKAGE, STRANGE_CAR, UNSURE, UNKNOWN_PEOPLE, storage: () => storage(), BUCKET,
 	_setStorage: (s) => (storageClient = s),
 };

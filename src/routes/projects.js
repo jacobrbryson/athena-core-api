@@ -37,6 +37,12 @@ router.patch('/property/security/media/:id', json, security.updateMedia);
 router.delete('/property/security/media/:id', security.removeMedia);
 // Sightings (docs/capabilities/sightings.md): gallery, camera zones, alert rules, log.
 router.get('/property/security/sightings', security.sightingsOverview);
+// The recognition yardstick (docs/architecture/sightings-v2.md phase 0), before /sightings/:id.
+router.get('/property/security/sightings/eval', security.evalScore);
+router.get('/property/security/sightings/eval/next', security.evalNext);
+router.post('/property/security/sightings/eval', json, security.evalLabel);
+router.delete('/property/security/sightings/eval', security.evalClear);
+router.delete('/property/security/sightings/eval/:id', security.evalRemove);
 router.get('/property/security/sightings/:id/frame', security.sightingFrame);
 router.post('/property/security/sightings/:id/teach', json, security.teachSighting);
 router.post('/property/security/sightings/:id/entities', json, security.addSightingEntity);

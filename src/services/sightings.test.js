@@ -45,6 +45,21 @@ describe("cleanSubjects", () => {
 		expect(out[0].label).toBe("stranger");
 		expect(out[0].subject).toBeNull();
 	});
+	test("a person the model couldn't make out, or wasn't sure was a stranger, is unsure", () => {
+		const out = sightings.cleanSubjects([
+			{ name: "", kind: "person", label: "unsure", where: "far up the driveway", confidence: 0.9 },
+			{ name: "", kind: "person", label: "stranger", where: "by the garage", confidence: 0.5 },
+			{ name: "", kind: "person", label: "stranger", where: "at the door", confidence: 0.85 },
+		], gallery, zones);
+		expect(out.map((o) => o.label)).toEqual([sightings.UNSURE, sightings.UNSURE, "stranger"]);
+	});
+	test("an animal or vehicle never takes a person's unknown label", () => {
+		const out = sightings.cleanSubjects([{ name: "", kind: "animal", label: "unsure", where: "", confidence: 0.4 }], gallery, zones);
+		expect(out[0].label).toBe("unknown animal");
+	});
+	test("\"unsure\" can't be a gallery name", async () => {
+		await expect(sightings.createSubject(1, { name: "Unsure", kind: "person" })).rejects.toMatchObject({ status: 400 });
+	});
 	test("a name not in the gallery is not believed and an unknown zone is dropped", () => {
 		const out = sightings.cleanSubjects([{ name: "Dexter", kind: "animal", label: "Dexter", where: "yard", zone: "the moon", confidence: 2 }], gallery, zones);
 		expect(out[0]).toEqual(expect.objectContaining({ subject: null, label: "Dexter", zone: null, confidence: 1 }));
@@ -169,6 +184,15 @@ describe("alerts", () => {
 			expect(await sightings.activeAlerts(1, { now })).toEqual([]);
 		});
 	});
+	test("a stranger rule still fires for someone the camera couldn't make out, worded as such", async () => {
+		const r = { subject_id: null, label: "stranger", device_serial: null, zone: null };
+		expect(sightings.matches(r, { label: sightings.UNSURE, kind: "person" })).toBe(true);
+		const stranger = { uuid: "r2", profile_id: 1, subject_id: null, label: "stranger", device_serial: null, zone: null, created_at: at(40) };
+		pool.query.mockResolvedValueOnce([[stranger]]).mockResolvedValueOnce([[{ uuid: "a", event_id: "ev-a", subject_id: null, label: sightings.UNSURE, kind: "person", seen_at: at(2) }]]).mockResolvedValueOnce([[]]);
+		const out = await sightings.activeAlerts(1, { now });
+		expect(out).toEqual([expect.objectContaining({ rule: "r2", occurrence: "ev-a" })]);
+		expect(out[0].latest.label).toBe("someone the camera couldn't make out");
+	});
 	test("a stranger rule matches by label, scoped to a camera", () => {
 		const r = { subject_id: null, label: "stranger", device_serial: "T8213D", zone: null };
 		expect(sightings.matches(r, { label: "stranger", device_serial: "T8213D" })).toBe(true);
@@ -180,6 +204,7 @@ describe("alerts", () => {
 test("removing a subject deletes their sightings and rules", async () => {
 	pool.query.mockResolvedValueOnce([[{ id: 7, uuid: "s-wynter" }]]).mockResolvedValue([{}]);
 	await sightings.removeSubject("s-wynter");
+	expect(pool.query.mock.calls.map((c) => c[0])).toContainEqual(expect.stringMatching(/FROM athena_sighting_eval/));
 	const sql = pool.query.mock.calls.map((c) => c[0]);
 	expect(sql).toEqual(expect.arrayContaining([expect.stringMatching(/^DELETE FROM athena_sighting WHERE subject_id/), expect.stringMatching(/^DELETE FROM athena_sighting_rule WHERE subject_id/)]));
 });
@@ -188,7 +213,7 @@ test("sighting pages count the selected filter and return ten rows at the reques
 	pool.query.mockResolvedValueOnce([[{ total: 23 }]]).mockResolvedValueOnce([[]]);
 	expect(await sightings.page({ filter: "stranger", page: 2 })).toEqual({ sightings: [], page: 2, pages: 3, total: 23 });
 	const sql = pool.query.mock.calls;
-	expect(sql[0][0]).toMatch(/s.label = \?/);
+	expect(sql[0][0]).toMatch(/s.label IN \(\?\)/);
 	expect(sql[0][1]).toEqual(["stranger"]);
 	expect(sql[1][1]).toEqual(["stranger", 10, 10]);
 });
@@ -337,4 +362,19 @@ describe("teachFromSighting", () => {
 		expect(sqlCalls()).toEqual(expect.arrayContaining([expect.stringMatching(/^DELETE FROM athena_sighting_subject WHERE id/)]));
 		expect(sqlCalls().some((q) => /^UPDATE athena_sighting SET/.test(q))).toBe(false);
 	});
+});
+
+test("the log can show only the people the cameras couldn't make out", async () => {
+	pool.query.mockResolvedValueOnce([[{ total: 1 }]]).mockResolvedValueOnce([[]]);
+	await sightings.page({ filter: "unsure" });
+	expect(pool.query.mock.calls[0][1]).toEqual(["unsure"]);
+});
+
+test("asking about strangers in chat covers the unsure ones, never calling them strangers", async () => {
+	pool.query
+		.mockResolvedValueOnce([[]]).mockResolvedValueOnce([[]]).mockResolvedValueOnce([[]]) // gallery: subjects, photos, last seen
+		.mockResolvedValueOnce([[{ uuid: "a", label: "unsure", kind: "person", device_name: "Driveway", seen_at: new Date("2026-12-06T15:00:00Z"), confidence: 0.5 }]]);
+	const text = await sightings.chatBlock("stranger", { timeZone: "UTC" });
+	expect(pool.query.mock.calls[3][1]).toEqual(["stranger", "unsure", 8, 0]);
+	expect(text).toMatch(/someone the camera couldn't make out \(a person; may be family\) on the Driveway camera/);
 });

@@ -66,7 +66,8 @@ const CONDITION = { open: "was open", up: "was up", unknown: "couldn't be verifi
  * The morning report: what happened between last evening's sweep and now.
  *   incidents: Guardian incidents (store rows) opened, closed or still open in the window
  *   missed:    runs in the window that never ran
- *   strangers: { count, firstAt, camera } of stranger sightings overnight, or null
+ *   strangers: { count, firstAt, camera, unsure: { count, firstAt, camera } | null } of stranger
+ *              and couldn't-make-out sightings overnight, or null
  *   clock:     (Date) => "11:40 PM" in the household's zone
  */
 function morningText({ from, to, incidents = [], missed = [], strangers = null, clock }) {
@@ -88,6 +89,8 @@ function morningText({ from, to, incidents = [], missed = [], strangers = null, 
 	}
 	if (missed.length) lines.push(`${missed.length === 1 ? "one check" : `${missed.length} checks`} didn't run (the cameras weren't reachable)`);
 	if (strangers?.count) lines.push(`the cameras saw a stranger ${strangers.count === 1 ? "once" : `${strangers.count} times`} (first at ${clock(new Date(strangers.firstAt))}${strangers.camera ? ` on the ${strangers.camera}` : ""})`);
+	const unsure = strangers?.unsure;
+	if (unsure?.count) lines.push(`the cameras saw someone they couldn't make out ${unsure.count === 1 ? "once" : `${unsure.count} times`} (first at ${clock(new Date(unsure.firstAt))}${unsure.camera ? ` on the ${unsure.camera}` : ""})`);
 	if (!lines.length) return { text: "Good morning. All quiet overnight.", severity: "advisory", quiet: true };
 	return { text: `Good morning. Overnight: ${join(lines)}.`.slice(0, 600), severity: urgent ? "urgent" : "advisory", quiet: false };
 }

@@ -2,6 +2,7 @@ const pool = require('../helpers/db');
 const { requireAdultActor } = require('../helpers/actor');
 const media = require('../services/securityMedia');
 const sightings = require('../services/sightings');
+const sightingsEval = require('../services/sightingsEval');
 // The bridge client is shared with the Guardian Engine (services/guardianEngine).
 const { configured, allowed, bridge } = require('../services/eufyBridge');
 
@@ -202,5 +203,25 @@ const sightingFrame = guarded(async (req, res, actor) => {
   return stream.pipe(res);
 });
 
+// --- The sightings yardstick (services/sightingsEval.js, migration 0135) ---
+const evalNext = guarded(async (req, res) => {
+  const skip = String(req.query.skip || '').split(',').filter(Boolean);
+  return res.json(await sightingsEval.next({ skip }));
+});
+const evalLabel = guarded(async (req, res, actor) => {
+  await audit(actor, 'eufy_eval_label');
+  return res.status(201).json(await sightingsEval.label(actor.profileId, req.body || {}));
+});
+const evalScore = guarded(async (req, res) => res.json(await sightingsEval.score()));
+const evalRemove = guarded(async (req, res, actor) => {
+  await audit(actor, 'eufy_eval_remove');
+  return res.json({ progress: await sightingsEval.remove(req.params.id) });
+});
+const evalClear = guarded(async (req, res, actor) => {
+  await audit(actor, 'eufy_eval_clear');
+  return res.json(await sightingsEval.clear());
+});
+
 module.exports = { list, snapshot, clip, listMedia, getMedia, updateMedia, removeMedia, BASE, actorFor,
-  sightingsOverview, createSubject, updateSubject, linkSubjectPerson, removeSubject, addSubjectPhoto, removeSubjectPhoto, setZones, createRule, updateRule, removeRule, sightingFrame, teachSighting, addSightingEntity };
+  sightingsOverview, createSubject, updateSubject, linkSubjectPerson, removeSubject, addSubjectPhoto, removeSubjectPhoto, setZones, createRule, updateRule, removeRule, sightingFrame, teachSighting, addSightingEntity,
+  evalNext, evalLabel, evalScore, evalRemove, evalClear };
