@@ -131,7 +131,7 @@ async function generate({ task = "chat", contents, json = true, schema = null, a
 					telemetry.recordCall({
 						task, endpointId: endpoint.id, tier: endpoint.tier, model: out.model,
 						outcome: "invalid", latencyMs, attempt: i, audience,
-						inputChars: inputSize(contents), outputChars: out.text?.length, error: problem,
+						inputChars: inputSize(contents), outputChars: out.text?.length, error: problem, usage: out.usage,
 					});
 					attempts.push({ id: endpoint.id, error: `invalid output: ${problem}` });
 					continue;
@@ -141,7 +141,7 @@ async function generate({ task = "chat", contents, json = true, schema = null, a
 			telemetry.recordCall({
 				task, endpointId: endpoint.id, tier: endpoint.tier, model: out.model,
 				outcome: "ok", latencyMs, attempt: i, audience,
-				inputChars: inputSize(contents), outputChars: out.text?.length,
+				inputChars: inputSize(contents), outputChars: out.text?.length, usage: out.usage,
 			});
 			// Why this endpoint answered: its own lead, or a fallback after the
 			// ones before it failed (attempts says which and how).
@@ -182,7 +182,7 @@ async function generateOn(endpointId, { task = "chat", contents, json = true, sc
 	const started = Date.now();
 	try {
 		const out = await adapterFor(endpoint).generate(endpoint, { task, contents, json, schema, temperature });
-		telemetry.recordCall({ task: logAs, endpointId, tier: endpoint.tier, model: out.model, outcome: "ok", latencyMs: Date.now() - started });
+		telemetry.recordCall({ task: logAs, endpointId, tier: endpoint.tier, model: out.model, outcome: "ok", latencyMs: Date.now() - started, usage: out.usage });
 		return { text: out.text, latencyMs: Date.now() - started, model: out.model, tier: endpoint.tier };
 	} catch (err) {
 		telemetry.recordCall({ task: logAs, endpointId, tier: endpoint.tier, model: endpoint.models[task], outcome: "error", latencyMs: Date.now() - started, error: err.message });
@@ -238,7 +238,7 @@ async function search(query, { audience, urls } = {}) {
 	try {
 		const out = await adapterFor(endpoint).search(endpoint, query, { urls });
 		health.reportSuccess(endpoint.id, Date.now() - started);
-		telemetry.recordCall({ task: "search", endpointId: endpoint.id, tier: endpoint.tier, model: out.model, outcome: "ok", latencyMs: Date.now() - started, audience, inputChars: query.length, outputChars: out.text.length });
+		telemetry.recordCall({ task: "search", endpointId: endpoint.id, tier: endpoint.tier, model: out.model, outcome: "ok", latencyMs: Date.now() - started, audience, inputChars: query.length, outputChars: out.text.length, usage: out.usage });
 		return out;
 	} catch (err) {
 		health.reportFailure(endpoint.id, err);
@@ -304,7 +304,7 @@ async function image(prompt, opts = {}) {
 			health.reportSuccess(endpoint.id, latencyMs);
 			telemetry.recordCall({
 				task: "image", endpointId: endpoint.id, tier: endpoint.tier, model: out.model,
-				outcome: "ok", latencyMs, inputChars: prompt.length,
+				outcome: "ok", latencyMs, inputChars: prompt.length, usage: out.usage,
 			});
 			return { images: out.images, endpointId: endpoint.id, model: out.model };
 		} catch (err) {

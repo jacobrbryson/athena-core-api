@@ -47,7 +47,41 @@ function pool() {
 	return require("../../helpers/db");
 }
 
+/** A whole count or null: usage fields can be missing, strings or junk. */
+function count(value) {
+	const n = Number(value);
+	return Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
+}
+
+/**
+ * The provider's usage report as { input, output, cached }, or null. Gemini
+ * sends usageMetadata (thinking billed as output); OpenAI-compatible servers
+ * send usage in either the chat-completions or the responses shape.
+ */
+function tokensFrom(usage) {
+	if (!usage || typeof usage !== "object") return null;
+	let input = null;
+	let output = null;
+	let cached = null;
+	if ("promptTokenCount" in usage || "candidatesTokenCount" in usage) {
+		input = count(usage.promptTokenCount);
+		const out = (count(usage.candidatesTokenCount) || 0) + (count(usage.thoughtsTokenCount) || 0);
+		output = out || count(usage.candidatesTokenCount);
+		cached = count(usage.cachedContentTokenCount);
+	} else {
+		input = count(usage.prompt_tokens ?? usage.input_tokens);
+		output = count(usage.completion_tokens ?? usage.output_tokens);
+		cached = count(usage.prompt_tokens_details?.cached_tokens ?? usage.input_tokens_details?.cached_tokens);
+	}
+	return input === null && output === null ? null : { input, output, cached };
+}
+
+// Off once the insert says the token columns aren't there (0134 not applied):
+// rows go in without them rather than not at all.
+let tokenColumns = true;
+
 function recordCall(entry) {
+	const tokens = tokensFrom(entry.usage);
 	const row = {
 		at: Date.now(),
 		task: labelFor(entry.task),
@@ -61,6 +95,9 @@ function recordCall(entry) {
 		outputChars: entry.outputChars || 0,
 		error: entry.error ? String(entry.error).slice(0, 300) : null,
 		audience: entry.audience || null,
+		inputTokens: tokens?.input ?? null,
+		outputTokens: tokens?.output ?? null,
+		cachedTokens: tokens?.cached ?? null,
 	};
 	ring.push(row);
 	if (ring.length > RING_SIZE) ring.shift();
@@ -72,29 +109,27 @@ function recordCall(entry) {
 	}
 
 	if (!dbEnabled) return;
+	insert(row);
+}
+
+const BASE_COLUMNS = "task, endpoint_id, tier, model, outcome, latency_ms, attempt, input_chars, output_chars, error, audience";
+
+function insert(row) {
+	const values = [row.task, row.endpointId, row.tier, row.model, row.outcome, row.latencyMs, row.attempt, row.inputChars, row.outputChars, row.error, row.audience];
+	const withTokens = tokenColumns;
+	const sql = withTokens
+		? `INSERT INTO llm_call_log (${BASE_COLUMNS}, input_tokens, output_tokens, cached_tokens) VALUES (${"?, ".repeat(13)}?)`
+		: `INSERT INTO llm_call_log (${BASE_COLUMNS}) VALUES (${"?, ".repeat(10)}?)`;
 	pool()
-		.query(
-			`INSERT INTO llm_call_log
-         (task, endpoint_id, tier, model, outcome, latency_ms, attempt, input_chars, output_chars, error, audience)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			[
-				row.task,
-				row.endpointId,
-				row.tier,
-				row.model,
-				row.outcome,
-				row.latencyMs,
-				row.attempt,
-				row.inputChars,
-				row.outputChars,
-				row.error,
-				row.audience,
-			]
-		)
+		.query(sql, withTokens ? [...values, row.inputTokens, row.outputTokens, row.cachedTokens] : values)
 		.catch((err) => {
 			if (err?.code === "ER_NO_SUCH_TABLE") {
 				dbEnabled = false;
 				console.warn("[llm] llm_call_log missing — run migrations; DB telemetry disabled.");
+			} else if (withTokens && err?.code === "ER_BAD_FIELD_ERROR") {
+				tokenColumns = false;
+				console.warn("[llm] llm_call_log has no token columns — apply 0134; logging without them.");
+				insert(row);
 			}
 		});
 }
@@ -106,6 +141,7 @@ function recent(limit = 50) {
 module.exports = {
 	recordCall,
 	recent,
+	tokensFrom,
 	runAsSmoke,
 	isSmoke,
 	SMOKE_PREFIX,

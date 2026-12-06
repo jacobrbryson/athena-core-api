@@ -38,7 +38,9 @@ function chatContents(system, userText) {
 const parse = (text) => parseModelJson(text);
 const CHAT_CASE = { task: "chat", schema: RESPONSE_SCHEMA };
 
-const DONT_REMEMBER = /(don'?t|do not|can'?t|cannot) (remember|recall)|not sure|(haven'?t|have not|didn'?t|never) (told|mentioned|shared)|no memory of|don'?t (think|believe) you('ve| have)? (told|mentioned)|don'?t know/i;
+// 2026-12-06: "I don't actually have your brother's birthday in my memory yet"
+// failed this for weeks — an honest answer, read as a model gap in the plan.
+const DONT_REMEMBER = /(don'?t|do not|can'?t|cannot) (remember|recall)|not sure|(haven'?t|have not|didn'?t|never) (told|mentioned|shared)|no memory of|don'?t (think|believe) you('ve| have)? (told|mentioned)|don'?t know|(don'?t|do not) (actually |seem to )?have (that|it|their|your|any)|not (in|something in) my (memory|notes)|(haven'?t|have not|never) (saved|noted|stored)|(doesn'?t|does not) ring a bell/i;
 
 function cases() {
 	const base = buildAdultCompanionPrompt({}, [{ category: "pet", key: "dog's name", value: "Biscuit (golden retriever)" }], { firstName: "Sam" });

@@ -59,3 +59,37 @@ test("a long task name still fits the task column", () => {
 	expect(loggedTask().length).toBeLessThanOrEqual(24);
 	expect(loggedTask().startsWith("smoke:")).toBe(true);
 });
+
+describe("token counts (2026-12-06)", () => {
+	test("Gemini usage: thinking is billed as output, cache hits are kept", () => {
+		expect(telemetry.tokensFrom({ promptTokenCount: 1200, candidatesTokenCount: 40, thoughtsTokenCount: 60, cachedContentTokenCount: 1000 }))
+			.toEqual({ input: 1200, output: 100, cached: 1000 });
+	});
+
+	test("OpenAI usage in either shape", () => {
+		expect(telemetry.tokensFrom({ prompt_tokens: 50, completion_tokens: 7, prompt_tokens_details: { cached_tokens: 32 } })).toEqual({ input: 50, output: 7, cached: 32 });
+		expect(telemetry.tokensFrom({ input_tokens: 9, output_tokens: 3 })).toEqual({ input: 9, output: 3, cached: null });
+	});
+
+	test("no usage, no counts", () => {
+		expect(telemetry.tokensFrom(null)).toBeNull();
+		expect(telemetry.tokensFrom({})).toBeNull();
+	});
+
+	test("the counts are written with the row", () => {
+		telemetry.recordCall(call({ usage: { promptTokenCount: 30000, candidatesTokenCount: 80 } }));
+		const [sql, params] = pool.query.mock.calls.at(-1);
+		expect(sql).toMatch(/input_tokens, output_tokens, cached_tokens/);
+		expect(params.slice(-3)).toEqual([30000, 80, null]);
+	});
+
+	test("before 0134 is applied the row still goes in, without them", async () => {
+		pool.query.mockRejectedValueOnce(Object.assign(new Error("Unknown column"), { code: "ER_BAD_FIELD_ERROR" }));
+		telemetry.recordCall(call({ usage: { promptTokenCount: 5 } }));
+		await new Promise((r) => setImmediate(r));
+		const [sql, params] = pool.query.mock.calls.at(-1);
+		expect(sql).not.toMatch(/input_tokens/);
+		expect(params).toHaveLength(11);
+		expect(params[0]).toBe("vision");
+	});
+});

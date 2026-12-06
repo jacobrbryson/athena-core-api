@@ -167,6 +167,7 @@ async function search(endpoint, query, { urls = [] } = {}) {
 		sources,
 		queries: Array.isArray(metadata.webSearchQueries) ? metadata.webSearchQueries : [],
 		model,
+		...(response.usageMetadata ? { usage: response.usageMetadata } : {}),
 	};
 }
 

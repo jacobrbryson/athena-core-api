@@ -46,6 +46,8 @@ const HISTORY_TURNS = 20;
 const MAX_TURN_CHARS = 4000;
 const TOOL = "look_up";
 const ACT = "act";
+/** params_json that asks for an action's full description instead of doing it. */
+const SPEC = "?";
 const END = "end_conversation";
 const TOOLS = [TOOL, ACT, END];
 /** Lookups per call. Chat keeps needs.MAX_PER_ROUND; a live call can take more at once. */
@@ -128,7 +130,10 @@ function actTool(actionIds) {
 			type: "OBJECT",
 			properties: {
 				action: { type: "STRING", enum: actionIds },
-				params_json: { type: "STRING", description: "The action's parameters as a JSON object, exactly as that action describes them." },
+				params_json: {
+					type: "STRING",
+					description: `The action's parameters as a JSON object. Send "${SPEC}" instead to get the action's full description and parameter formats back; that does nothing.`,
+				},
 				request: { type: "STRING", description: "Their words asking for it, as they said them." },
 			},
 			required: ["action", "params_json", "request"],
@@ -156,14 +161,36 @@ function actionsBlock(available, fillers = false) {
 				"Do it straight away, without announcing it: they hear a recorded \"On it\" in your voice the moment you call it. So never say \"on it\", \"sure\" or \"one sec\" yourself, before or after. When the result comes back, go straight to what happened (\"Added, it's on your list for today.\"). If it fails, say so plainly."
 			: "Say what you're doing as you do it (\"adding it now\"), then tell them it's done once the result comes back. If it fails, say so plainly.",
 		"Something you'd suggest yourself that they haven't asked for: offer it, and do it only once they say yes.",
+		`Each line below is action(parameters, ? = optional): what it's for. If you aren't sure what a parameter takes (a date format, an allowed value), call ${ACT} with params_json "${SPEC}" first: it does nothing and gives you that action's full description. If an action is refused, the refusal carries the full description too: fix the parameters and try once more.`,
 		"",
+		...available.map(actionLine),
 	];
-	for (const a of available) {
-		lines.push(`## ${a.id}`, a.describe, "Parameters:");
-		for (const [name, description] of Object.entries(a.params || {})) lines.push(`- ${name}: ${description}`);
-		lines.push("");
-	}
 	return lines.join("\n");
+}
+
+/**
+ * One line per action. Live bills the whole context again on every turn, and
+ * the full descriptions of 46 actions were 32k of a 45k-character prompt
+ * (2026-12-06), so the detail is fetched on demand (actionSpec) instead.
+ */
+function actionLine(a) {
+	const params = Object.entries(a.params || {}).map(([name, description]) => (/\boptional\b/i.test(String(description)) ? `${name}?` : name));
+	const describe = String(a.describe || "").replace(/\s+/g, " ").trim();
+	const first = (describe.match(/^.*?[.!?](?=\s|$)/)?.[0] || describe).slice(0, 180);
+	return `- ${a.id}(${params.join(", ")}): ${first}`;
+}
+
+/** The full description of one action, as the prompt used to carry it for all of them. */
+function actionSpec(a) {
+	const lines = [`## ${a.id}`, a.describe, "Parameters:"];
+	for (const [name, description] of Object.entries(a.params || {})) lines.push(`- ${name}: ${description}`);
+	return lines.join("\n");
+}
+
+async function specFor(profileId, actionId) {
+	const available = await actions.availableFor(profileId).catch(() => []);
+	const a = available.find((x) => x.id === actionId);
+	return a ? actionSpec(a) : null;
 }
 
 /** What day and time it is for them, as a line. */
@@ -333,6 +360,11 @@ async function start(session, profileId, { timeZone, fillers = false } = {}) {
  * stray instruction in an email can't be the request on its own.
  */
 async function act(session, profileId, raw, { heard } = {}) {
+	// Asking how an action works runs nothing, so it needs no request from them.
+	if (typeof raw?.params_json === "string" && raw.params_json.trim() === SPEC) {
+		const spec = await specFor(profileId, raw?.action);
+		return { result: spec ? `Nothing was done yet. ${spec}` : "Nothing was done: that action isn't one of theirs." };
+	}
 	const words = clip(heard);
 	if (!words) return { result: "Nothing was done: I didn't hear them ask for it. Ask them first." };
 	let params;
@@ -348,7 +380,10 @@ async function act(session, profileId, raw, { heard } = {}) {
 		rationale: `Asked out loud: "${(request || words).slice(0, 200)}"`,
 	});
 	if (repeat) return { result: `Already ${repeat.status === "done" ? "done" : "under way"}: ${repeat.summary}. Don't do it again.` };
-	if (rejected && !proposal) return { result: `Nothing was done: ${rejected.reason}${rejected.hint ? ` (${rejected.hint})` : ""}` };
+	if (rejected && !proposal) {
+		const spec = await specFor(profileId, raw?.action);
+		return { result: `Nothing was done: ${rejected.reason}${rejected.hint ? ` (${rejected.hint})` : ""}${spec ? `\n\n${spec}` : ""}` };
+	}
 	if (!proposal) return { result: "Nothing was done." };
 	// A standing approval already ran it inside attempt().
 	if (proposal.status !== "pending") {

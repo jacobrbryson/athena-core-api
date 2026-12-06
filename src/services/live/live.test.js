@@ -79,7 +79,8 @@ describe("start", () => {
 		expect(decl.name).toBe("look_up");
 		expect(decl.behavior).toBe("NON_BLOCKING");
 		expect(decls[1].parameters.properties.action.enum).toEqual(["add_calendar_event"]);
-		expect(text).toContain("## add_calendar_event");
+		expect(text).toContain("- add_calendar_event(title): Add an event.");
+		expect(text).not.toContain("## add_calendar_event"); // the full spec is fetched on demand
 		expect(text).toContain("IS their approval");
 		expect(text).not.toMatch(/one to three sentences/);
 		expect(decl.parameters.properties.needs.items.properties.source.enum).toEqual(["calendar", "weather", "web"]);
@@ -241,6 +242,28 @@ describe("act", () => {
 		const out = await live.act(SESSION, 7, raw, { heard: "add dinner" });
 		expect(actions.confirmVerbal).not.toHaveBeenCalled();
 		expect(out.result).toMatch(/past/);
+	});
+
+	test("params_json \"?\" returns the full description and runs nothing, even unheard", async () => {
+		const out = await live.act(SESSION, 7, { action: "add_calendar_event", params_json: "?" }, { heard: "" });
+		expect(actions.attempt).not.toHaveBeenCalled();
+		expect(actions.confirmVerbal).not.toHaveBeenCalled();
+		expect(out.result).toContain("Nothing was done yet");
+		expect(out.result).toContain("## add_calendar_event");
+		expect(out.result).toContain("- title: the title");
+	});
+
+	test("asking about an action they don't have reveals nothing", async () => {
+		const out = await live.act(SESSION, 7, { action: "fix_code", params_json: "?" }, { heard: "" });
+		expect(actions.attempt).not.toHaveBeenCalled();
+		expect(out.result).toMatch(/isn't one of theirs/);
+	});
+
+	test("a refusal carries the full description so she can fix the parameters", async () => {
+		actions.attempt.mockResolvedValue({ proposal: null, rejected: { reason: "title is required" } });
+		const out = await live.act(SESSION, 7, raw, { heard: "add dinner" });
+		expect(out.result).toMatch(/^Nothing was done: title is required/);
+		expect(out.result).toContain("- title: the title");
 	});
 
 	test("a repeat is not done twice", async () => {
