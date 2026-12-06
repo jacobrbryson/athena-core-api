@@ -80,14 +80,17 @@ router.post("/tool", async (req, res) => {
 	}
 });
 
-// The phone's summary of one conversation (LiveSession.Stats): numbers and
-// labels only, never audio or words, logged as `[live] phone report` so a
-// conversation can be diagnosed from the server logs.
+// A client's summary of one conversation (the phone's LiveSession.Stats, the
+// browser's few numbers): numbers and labels only, never audio or words,
+// logged as `[live] phone report` so a conversation can be diagnosed from the
+// server logs. `usage` is Live's token counts, written to llm_call_log.
 router.post("/report", async (req, res) => {
 	try {
 		const found = await sessionFor(req, res);
 		if (!found) return;
-		console.info("[live] phone report", JSON.stringify({ session: found.session.uuid, ...live.cleanReport(req.body?.stats) }));
+		const stats = live.cleanReport(req.body?.stats);
+		const usage = live.recordUsage(req.body?.usage, { durationMs: stats.durationMs });
+		console.info("[live] phone report", JSON.stringify({ session: found.session.uuid, ...stats, ...(usage ? { usage } : {}) }));
 		res.json({ ok: true });
 	} catch (err) {
 		console.error("[live] report failed:", err.message);

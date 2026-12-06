@@ -514,4 +514,48 @@ function cleanReport(raw) {
 	return out;
 }
 
-module.exports = { start, lookUp, act, saveTurn, isOwnEcho, cleanReport, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };
+// What a client may report about Live's token use (both clients add up
+// usageMetadata per modality). Live runs on the phone or in the browser, so
+// without this llm_call_log never saw the biggest Gemini cost (2026-12-06).
+const USAGE_FIELDS = ["promptAudio", "promptText", "promptOther", "responseAudio", "responseText", "toolUse", "thoughts", "cachedAudio", "cachedText", "messages"];
+const USAGE_MAX = 50_000_000;
+
+/** A usage report, reduced to known fields with whole, bounded counts (it is client input). */
+function cleanUsage(raw) {
+	if (!raw || typeof raw !== "object") return null;
+	const out = {};
+	for (const key of USAGE_FIELDS) {
+		const v = Number(raw[key]);
+		out[key] = Number.isFinite(v) && v > 0 ? Math.min(Math.round(v), USAGE_MAX) : 0;
+	}
+	return USAGE_FIELDS.some((k) => k !== "messages" && out[k] > 0) ? out : null;
+}
+
+/**
+ * Log one conversation's tokens to llm_call_log: one row for audio, one for
+ * text, because they are priced differently. Never throws.
+ */
+function recordUsage(raw, { durationMs } = {}) {
+	const u = cleanUsage(raw);
+	if (!u) return null;
+	const latencyMs = Number.isFinite(durationMs) && durationMs > 0 ? Math.min(durationMs, 86_400_000) : 0;
+	const rows = [
+		{ task: "live-audio", input: u.promptAudio, output: u.responseAudio, cached: u.cachedAudio },
+		{ task: "live-text", input: u.promptText + u.promptOther + u.toolUse, output: u.responseText + u.thoughts, cached: u.cachedText },
+	];
+	try {
+		const telemetry = require("../llm/telemetry");
+		for (const r of rows) {
+			if (!r.input && !r.output) continue;
+			telemetry.recordCall({
+				task: r.task, endpointId: "gemini", tier: "frontier", model: MODEL, outcome: "ok", latencyMs, audience: "adult",
+				usage: { input_tokens: r.input, output_tokens: r.output, input_tokens_details: { cached_tokens: r.cached || null } },
+			});
+		}
+	} catch (err) {
+		console.warn("[live] usage not logged:", err.message);
+	}
+	return u;
+}
+
+module.exports = { start, lookUp, act, saveTurn, isOwnEcho, cleanReport, cleanUsage, recordUsage, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };

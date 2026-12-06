@@ -15,6 +15,7 @@ jest.mock("../audience", () => ({ audienceForSession: jest.fn(), memoryEnabledFo
 jest.mock("../selfKnowledge", () => ({ buildCapabilityBlock: jest.fn(() => "# What I can actually do\n- things") }));
 jest.mock("../actions", () => ({ availableFor: jest.fn(), attempt: jest.fn(), confirmVerbal: jest.fn() }));
 jest.mock("../location", () => ({ getPref: jest.fn(async () => ({ enabled: false })) }));
+jest.mock("../llm/telemetry", () => ({ recordCall: jest.fn() }));
 jest.mock("../whereabouts", () => ({ buildContext: jest.fn() }));
 jest.mock("./sources", () => ({
 	IDS: ["missions", "property"],
@@ -346,3 +347,32 @@ describe("2026-11-28 phone session: language, fillers, location", () => {
 		expect(live.cleanReport({ location: "quiet", endedBy: "sent" })).toEqual({});
 	});
 });
+
+describe("Live token usage (2026-12-06)", () => {
+	const telemetry = require("../llm/telemetry");
+
+	test("audio and text are logged as separate rows with their tokens", () => {
+		const u = live.recordUsage(
+			{ promptAudio: 52000, promptText: 170000, toolUse: 900, responseAudio: 2100, responseText: 300, thoughts: 50, cachedText: 1000, messages: 40 },
+			{ durationMs: 240000 }
+		);
+		expect(u.promptAudio).toBe(52000);
+		const rows = telemetry.recordCall.mock.calls.map((c) => c[0]);
+		expect(rows.map((r) => r.task)).toEqual(["live-audio", "live-text"]);
+		expect(rows[0]).toMatchObject({ endpointId: "gemini", model: live.MODEL, latencyMs: 240000, usage: { input_tokens: 52000, output_tokens: 2100 } });
+		expect(rows[1].usage).toEqual({ input_tokens: 170900, output_tokens: 350, input_tokens_details: { cached_tokens: 1000 } });
+	});
+
+	test("client input is bounded: junk, negatives and unknown fields are dropped", () => {
+		const u = live.cleanUsage({ promptAudio: -5, promptText: "12.6", responseAudio: 1e12, bogus: 9 });
+		expect(u).toMatchObject({ promptAudio: 0, promptText: 13, responseAudio: 50000000 });
+		expect(u).not.toHaveProperty("bogus");
+	});
+
+	test("nothing reported, nothing logged", () => {
+		expect(live.recordUsage(null)).toBeNull();
+		expect(live.recordUsage({ messages: 3 })).toBeNull();
+		expect(telemetry.recordCall).not.toHaveBeenCalled();
+	});
+});
+
