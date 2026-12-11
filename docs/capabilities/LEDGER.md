@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-10 — Porch lights find the switch again by themselves when the router gives it a new address (it had moved, so "turn on the porch light" failed): the home sidecar searches the LAN for the switch by its own key and retries, a few seconds on that one command — `porch-light.md` (status: live)
+
 - 2026-12-10 — Dreaming switched off by the owner (not worth what it cost; to be revisited). No nightly dream, nothing from it in chat or Live, waiting questions retired, and every Dreams screen removed: Home's Dreams card and header node, System → Dreams and its Overview panel, the phone menu entry, and dreaming's questions in the bell. Back on only with ATHENA_DREAMING=on, and the screens would need rebuilding — `dreaming.md`, `companion-dashboard.md`, `system.md` (status: partial)
 
 - 2026-11-30 — Images in chat: attach, paste or drop up to eight screenshots or photos, and I make, redesign or edit images with OpenAI's models right in the conversation, with follow-ups, painted-area edits, shape and quality choices, and a library; kept in a private bucket until you delete them. Adult messages can be 6,000 characters. Needs migration 0131 and the athena-chat-images bucket. Not deployed yet — `chat-images.md` (status: partial)

@@ -33,7 +33,9 @@ switch.
 ## When it doesn't work
 
 - **"The porch lights didn't respond."** The computer at home may be off or
-  offline, or the switch may have dropped off the Wi-Fi. Try again in a minute;
+  offline, or the switch may have dropped off the Wi-Fi. If the router only gave
+  the switch a new address, I find it again by myself, and that one command just
+  takes a few seconds longer. Try again in a minute;
   the wall switch itself always works by hand.
 - **"Control is off."** The home bridge hasn't been set up to send commands yet.
   That's the owner's to turn on.
@@ -75,4 +77,11 @@ switch.
   the MOES switch over the LAN with TinyTuya; it needs `tuya-secrets.env`
   (`TUYA_DEVICE_ID`, `TUYA_LOCAL_KEY`, `TUYA_IP`, `TUYA_VERSION`). The local key
   comes once from the Tuya IoT platform via `python -m tinytuya wizard`.
-- Give the switch a fixed DHCP lease: `TUYA_IP` is read once at startup.
+- The switch's address heals itself (2026-12-10): when a command fails,
+  `porch.py` scans `TUYA_SUBNET` (default `TUYA_IP`'s /24) for Tuya's port 6668,
+  adopts only the device that answers with this switch's id and local key, and
+  retries once (about 8 s; the bridge waits 20 s). The new address is kept in
+  memory and logged (`docker logs athena-eufy-tuya-1`: "switch moved") so
+  `TUYA_IP` can be updated; scans are at most one per 30 s
+  (`TUYA_DISCOVERY_COOLDOWN`). A fixed DHCP lease still avoids the slow first
+  command.
