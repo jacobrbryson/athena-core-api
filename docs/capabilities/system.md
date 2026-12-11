@@ -1,8 +1,8 @@
 ---
 id: system
 title: Athena System
-summary: The System page — an Overview of my health, costs and dreams, with tabs for Calendar, Mail, Projects, News, Dreams and Finance (time saved, what I cost).
-where: Companion → System in the left navigation; its tabs are Overview, Calendar, Mail, Projects, News, Dreams and Finance
+summary: The System page — an Overview of my health and costs, with tabs for Calendar, Mail, Projects, News and Finance (time saved, what I cost).
+where: Companion → System in the left navigation; its tabs are Overview, Calendar, Mail, Projects, News and Finance
 status: live
 surfaces: [companion]
 audiences: [adult]
@@ -12,8 +12,8 @@ triggers: [system, system page, overview, finance, finance tab, quick actions, s
 ## What I can do
 
 The System page has tabs along the top: **Overview**, **Calendar**, **Mail**,
-**Projects**, **News**, **Dreams** and **Finance**. Calendar, Mail, Projects,
-News and Dreams used to be in the left menu; they are the same pages, now
+**Projects**, **News** and **Finance**. Calendar, Mail, Projects and
+News used to be in the left menu; they are the same pages, now
 reached from here.
 
 The **Overview** is everything at a glance:
@@ -26,10 +26,6 @@ The **Overview** is everything at a glance:
   are active and blocked, and a bar split by state) and News (headlines I read
   this week, one bar a day). Tapping a tile opens its tab. A source that can't
   be read shows — and says why rather than a made-up number.
-- **Dreams** — nights I dreamed in the last thirty days, statements I ran in
-  my own database, the questions I'm holding for you, and a bar for each of
-  the last thirty nights; beside it, my most recent dream with its painting,
-  the start of the story and what actually happened.
 - **System Health** — All systems operational, Some things need attention, or
   Something is down, from a live check of my database, whether a model is
   answering chat (and not failing), whether my nightly review has run in
@@ -97,8 +93,8 @@ send messages, change billing, top up an account or approve anything.
 ## Where to find it
 
 After signing in to Companion, choose **System** in the left navigation (on a
-phone: Dashboards → System), then pick a tab. Calendar, Mail, Projects, News
-and Dreams are no longer in the left menu — they are tabs here, and the cards
+phone: Dashboards → System), then pick a tab. Calendar, Mail, Projects and News
+are no longer in the left menu — they are tabs here, and the cards
 on Dashboard still open them directly. Each provider is read when the page opens, and each panel says on its own when that
 provider is unavailable or not set up — one failing does not hide the others.
 
@@ -136,9 +132,8 @@ A signed-out or access-locked session must be signed in or unlocked first.
   connector, the phone app, or the Guardians site.
 - The red banner and the system notifications go only to the owner; other
   adults see the same checks on this page but no banner.
-- A broken provider key is noticed only when I next use it — dreams use
-  OpenAI once a night, so a key that dies at noon shows up after the next
-  night's dream.
+- A broken provider key is noticed only when I next use it, so a key that
+  dies between uses shows up only after its next call.
 - OpenAI's "today" is the UTC day; Google Cloud's month follows its Pacific-time
   invoice month.
 - Time saved uses UTC months and counts only approved, completed actions, at

@@ -1,7 +1,7 @@
 ---
 id: companion-dashboard
 title: Companion dashboard
-summary: I offer a daily dashboard — your areas of life around me, today's key numbers, then schedule, work, projects, health, family, property and dreams.
+summary: I offer a daily dashboard — your areas of life around me, today's key numbers, then schedule, work, projects, health, family and property.
 where: Companion → Dashboard; Chat → Daily briefing for the compact view
 status: partial
 surfaces: [companion]
@@ -126,16 +126,15 @@ I don't call a day calm just because some sources are missing.
 Around me in the header sit your areas of
 life — Health (GO, REST or WARNING and recovery), Family (anyone unwell, a
 birthday, or how many people I know), Work (open Jira issues), Property (whether the house is secure, from the nightly
-Guardian sweep, and how many issues are open — long-running concerns don't colour it), Dreams (nights I've dreamt in the last 30 days) and
+Guardian sweep, and how many issues are open — long-running concerns don't colour it) and
 Community (an alert, calls nearby, or what's coming up) — each coloured by how
 it stands and each opening its page. My Right Now metric appears in the stat
 strip when timely and when the Work banner is not showing.
 
-Latest changes shows the most recent dated records from WHOOP,
-Jira and my dream journal. Recovery compares two distinct scored dates and names
+Latest changes shows the most recent dated records from WHOOP
+and Jira. Recovery compares two distinct scored dates and names
 both; it doesn't assume the previous reading was yesterday. Jira shows the latest
-updated open issue and its actual status. Dreams shows the most recently finished
-successful or partial dream. These are dated source records, not a complete
+updated open issue and its actual status. These are dated source records, not a complete
 activity history or a comparison with your last visit. Each opens its area page.
 
 Under the header, a strip of
@@ -192,7 +191,7 @@ bars. Family: one row per person, most pressing first and the first
 highlighted, with their photo, relation, what's going on (amber when they're
 overdue an update) and its button — Update, Plan something, Feeling better? —
 or an arrow to the Family page for a calendar plan; then the grocery list and
-Add someone. Under those, side by side, Property and Dreams. Property: the property's
+Add someone. Under those, Property: the property's
 header picture; a security bar — Secure with when it was last checked, or each
 open security incident like a garage door left open in amber or red — with how
 many cameras are watched (a ! when one hasn't been seen in a day), how many
@@ -200,11 +199,9 @@ things the last sweep checked, and open incidents (tap it for Property →
 Security); Active Projects, the top open house project with its photo, state and
 step bar and how many are open; and four tiles — open issues, house projects
 due this week, yard and outdoor projects, and Systems (All good, or missed
-sweeps and quiet cameras). Concerns stay on Property → Concerns. Dreams: how
-many nights I dreamt in the last 30 days with a bar per night, then my most
-recent dream — its date, how the night went, its painting and the start of the
-dream — with Ask her about it, Plain version (the same night told plainly) and
-All dreams. Health then Family still lead the area cards,
+sweeps and quiet cameras). Concerns stay on Property → Concerns. (The Dreams
+card and Home's Dreams node were removed on 2026-12-10 when dreaming was
+switched off — see `dreaming.md`.) Health then Family still lead the area cards,
 following your own hierarchy: take care of yourself, so you can take care of
 your family, so your family can take care of the community. Every tile and card
 whose app isn't connected says so and carries the button that fixes it.
@@ -217,8 +214,7 @@ acknowledged yet (each stays until you tap Acknowledge here or on the phone
 notification's own Acknowledge button, so tapping a notification and losing it
 no longer happens; the last week of acknowledged ones is listed underneath),
 every proposal waiting for your approval, which you can approve or decline right
-there, and the questions my dreaming left me holding, which I'll ask when you
-tap Answer in chat. Its badge counts all three. What I may do and what I have done
+there. Its badge counts both. What I may do and what I have done
 is one tap further, under Actions & permissions. Swiping a phone notification
 away does not acknowledge it; it is still waiting in the bell.
 
@@ -319,7 +315,7 @@ contains Dashboard, topic navigation and Talk to Athena. On mobile, the bottom b
 has Dashboards, Chat, the central Athena button, Alerts (notifications), and More.
 Dashboards opens a menu of every page the desktop sidebar lists — Dashboard,
 Health, Family, Community, Property, Work and System — with the page you're on
-highlighted. Calendar, Mail, Projects, News and Dreams are tabs of System (with
+highlighted. Calendar, Mail, Projects and News are tabs of System (with
 Overview and Finance), and the cards on Dashboard open them directly. Your
 browser address follows the selected page and tab, so a link to System → Mail
 or Property → Security opens that view directly, and Back returns to the previous
@@ -421,7 +417,7 @@ in memory and are cleared on sign-in, sign-out, access errors, and updates.
   `GET /api/v1/dashboard/community` — see `community.md`)
 - The full-width briefing (2026-10-17, from the owner's prototype): `homeBriefing()` in
   `Dashboard.tsx` derives every value; the hero, stat tile, section shell, tabs,
-  `Spark` bars and `useHomeExtras` (training plan, community weather, dreams list)
+  `Spark` bars and `useHomeExtras` (training plan, community weather, Guardian sweep)
   are in `../../../companion/src/components/DashboardHome.tsx` + `home.css`; the
   header art is `../../../companion/public/assets/header.jpg`. The compact drawer
   still renders the `card()` set.
@@ -450,7 +446,7 @@ in memory and are cleared on sign-in, sign-out, access errors, and updates.
   Deploy core_api before the companion; an older API sends no locations and the
   banner simply stays hidden.
 - Notifications panel: `../../../companion/src/components/NotificationsPanel.tsx`; inbox: `src/services/notifications/inbox.js` (table `athena_notification`, migration 0100), written by `push.sendToProfile` so every push is kept; routes `/dashboard/inbox`.
-  (approvals via `useActions`, questions via `../../../companion/src/athena/useDreamQuestions.ts`).
+  (approvals via `useActions`).
 - Folding and headlines: `card()` and `headlines` in `Dashboard.tsx`; state in
   `localStorage` key `athena.dashboard.collapsed`; styles at the end of `dashboard.css`.
 - Card order (fixed: health, family, community — owner removed the model

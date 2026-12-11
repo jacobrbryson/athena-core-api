@@ -29,7 +29,7 @@ Now, your inbox, emergencies nearby, packages, weather alerts, your places),
 the news feed, what came of texts I read, the pantry and meal ideas, anyone's
 page under Family → People, the Security tab (cameras, events, kept clips and
 the Guardian Engine's checks, if you're allowed to see them), your workplaces,
-sprints and websites, what I've brought up and done lately, my dreams and
+sprints and websites, what I've brought up and done lately, my
 research, and the System page (bills, service health, time saved, models,
 devices). I only read what you've connected. You hear "I'll check
 your calendar" or "let me look that up" the moment I start, "still looking" if

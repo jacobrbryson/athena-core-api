@@ -156,13 +156,19 @@ async function maintenance({ dryRun }) {
  * extraction and reflection, so tonight's facts are in the mirror she builds
  * from. Then the Dreams log keeps 30 days, and questions nobody answered in
  * their two weeks retire.
+ *
+ * Off since 2026-12-10 unless ATHENA_DREAMING=on (services/dreams/index.js).
+ * While off, the tidy still runs: it retires any question left waiting, so
+ * nothing from dreaming is asked after it stopped, and the old log ages out.
  */
 async function dreamSteps(results) {
-	await step("dream", () => dreams.dream({ log }), results);
+	const on = dreams.enabled();
+	if (on) await step("dream", () => dreams.dream({ log }), results);
+	else log("dream skipped: dreaming is off (ATHENA_DREAMING is not 'on')");
 	await step(
 		"dreamTidy",
 		async () => ({
-			expiredQuestions: await dreams.questions.expireStale(),
+			expiredQuestions: on ? await dreams.questions.expireStale() : await dreams.questions.retirePending(),
 			prunedQuestions: await dreams.questions.prune(30),
 			prunedDreams: await dreams.pruneAudit(30),
 		}),

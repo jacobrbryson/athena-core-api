@@ -1,94 +1,60 @@
 ---
 id: dreaming
-title: Dreaming
-summary: Each night I reorganize what you've told me into tables of my own design, tell you the night as a dream, and ask when something needs clarifying.
-where: the dashboard (Last night's dream), System → Dreams tab, and the Dreams panel on System → Overview
+title: Dreaming (switched off)
+summary: My nightly dreaming is switched off for now — no dreams, no dream questions, and no Dreams screens in the app.
+where: nowhere in the app right now; the owner turned it off on 2026-12-10
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [dream, dreams, dreaming, dreamt, last night, organize, organized, table, tables, list people, people you know, who do you know, clarify, question for me, database]
+triggers: [dream, dreams, dreaming, dreamt, last night, dream journal, question from your dreaming]
 ---
 
 ## What I can do
 
-During the day I remember things loosely — "your sister moved to Denver." At
-night I dream: I go back over what I've remembered and give it structure. I
-design my own tables for it (people, places, organizations, how they relate),
-change that design when it turns out wrong, and build views that make common
-questions easy. That's what lets me answer "who have I told you about?" or
-"who do I know in Denver?" from an organized list instead of a pile of notes.
+Nothing, at the moment. I used to dream each night: go back over what I'd
+remembered, give it structure in tables of my own, tell the night as a dream
+with a painting, and save up questions to ask you. The owner switched it off on
+2026-12-10 because it wasn't adding enough for what it cost, and may bring it
+back later.
 
-If you've connected Google Contacts, I bring your address book into the
-dream too, and link it to the family and people I already know — your
-sister's row gets her number, email, birthday and photo from her contact.
+So I don't dream, I have no last-night's dream to tell you about, and I'm not
+holding any questions from dreaming. If you ask "what did you dream?", the
+honest answer is that dreaming is turned off right now.
 
-When I can't settle something on my own — two Emmas, and I can't tell if
-they're the same person — I don't guess. I'll ask you: next time we're
-talking, at a natural moment ("Can I ask you something?"), and, if you've
-turned on initiative, as a notification too. Your answer goes back into what I
-build the next night.
-
-Every morning I tell you last night as a dream — the way you'd tell a dream
-over breakfast, a little strange — but everything in it really happened: an
-orchard row I planted might be a table I built, a lantern that wouldn't light a
-statement that failed. Each night's dream takes place somewhere different — a
-night train, a lighthouse, the inside of a beehive — and I try not to dream the
-same dream twice. I paint a picture of each dream, too, in a different style
-each night. The plain version is
-always one click away, and the Dreams page keeps thirty nights of all of it,
-down to every step I ran.
+What you tell me is still remembered as facts the usual way (⋯ menu →
+Memories), and I can still answer from those.
 
 ## Where to find it
 
-- **Last night's dream** is a card on the dashboard, below the other cards.
-  "What actually happened" switches it to the plain account; "All dreams" opens
-  the history.
-- **The dream's picture** is cropped to fit beside the story; tap or click it
-  to see the whole painting full-screen. Tap anywhere, ✕ or Escape closes it.
-- **System → Dreams** (on a phone: Dashboards → System → Dreams, or More → Dreams) is the history; System's Overview shows the thirty-night count and my latest dream:
-  the last thirty nights as dreams and as plain accounts, "Show every step" for
-  the exact log, and the questions I'm holding for you.
-- Or just ask me: "What did you dream about?", "List the people you know about
-  me", "Who do I know in Denver?"
-- My questions also wait in the Notifications bell. When you answer one in
-  chat it leaves the bell as soon as I've heard the answer; "Already answered"
-  closes one yourself if I missed it.
-- The notification version of my questions follows your initiative settings:
-  the ⋯ menu (top right) → Initiative, where "A question after dreaming" can be
-  muted like any other.
+- Nowhere. The Dreams card on Home, the Dreams node in Home's header, the
+  System → Dreams tab and Overview panel, the phone menu's Dreams entry, and
+  dreaming's questions in the Notifications bell were all removed.
 
 ## When it doesn't work
 
-- **I don't seem to know a list you'd expect.** I only organize what I've
-  remembered as a fact; check the ⋯ menu → Memories → Facts. Things you tell me
-  today get organized tonight.
-- **Something in my list is wrong.** Tell me, or delete the fact in Memories.
-  My tables are rebuilt from those facts, so the correction reaches them by the
-  next morning.
-- **I've never mentioned dreaming.** It may not be switched on for this
-  install yet — the owner has a one-time setup to run.
+- **Someone remembers a Dreams page or a question I asked after dreaming.**
+  That was before 2026-12-10. Questions still waiting then were retired, not
+  answered.
 
 ## Limits
 
-- My tables are built only from what you've told me, your answers to my
-  questions, and your Google Contacts if you connected them — never from
-  guesses. Turn Contacts off and what I built from them is gone by morning.
-- They're per person: I only use your rows with you.
-- Children's conversations are never part of it.
-- A list can be incomplete: if you never told me about someone, they aren't in
-  it.
-- The dream version is a telling, not a record — it's made only of real
-  events, but it's written to be read over coffee. The plain account and the
-  step log are the record.
-- My dream pictures are painted from the dream story alone, with no text or
-  recognisable people, and they're kept for thirty days like the log.
-- The Dreams page shows the shape of what I ran, not the values: names and
-  details from your memories are blanked out of it, and you only see your own
-  questions.
+- Turning it back on is the owner's decision (`ATHENA_DREAMING=on` on the
+  nightly job and the service), and the app's Dreams screens would have to be
+  rebuilt — they were removed, not hidden.
+- Old dreams age out of the log after 30 days; what I built in my own database
+  stays where it was but is no longer read in conversation.
 
 ## Under the hood
 
 **Never sent to a model.**
+
+- Switch: `enabled()` in `src/services/dreams/index.js` — off unless
+  `ATHENA_DREAMING=on`. Off means `src/jobs/nightly.js` skips the dream and its
+  tidy retires every pending question (`retirePending()` in
+  `src/services/dreams/questions.js`); `src/controllers/gemini.js` skips the
+  dreams prompt block; `src/services/live/sources.js` skips the latest dream and
+  questions. The `/api/v1/dreams` routes are still served (read-only), with no
+  UI calling them.
 
 - Nightly: `src/services/dreams/dream.js` (rounds, prompt, audit), run from
   `src/jobs/nightly.js` (`npm run dream` for just the dream).
@@ -121,8 +87,8 @@ down to every step I ran.
   (migration `0047_dream_image`), streamed by `GET /api/v1/dreams/:uuid/image`.
 - API: `src/controllers/dreams.js`, `src/services/dreams/log.js` —
   `GET /api/v1/dreams`, `/dreams/latest`, `/dreams/questions`, `/dreams/:uuid`.
-- Companion: `../../../companion/src/components/Dreams.tsx` (DreamCard,
-  DreamsPage), wired in `../../../companion/src/components/Dashboard.tsx`.
+- Companion: none — the Dreams card, page, System tab and bell questions were
+  removed on 2026-12-10 (recover them from the companion repo's history).
 - Deploy: `../../../deploy/scripts/setup-athena-mind.sh`.
 - Architecture: `../../../docs/architecture/dreaming.md`. Tests:
   `src/services/dreams/dreams.test.js`.

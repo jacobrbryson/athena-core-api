@@ -652,9 +652,12 @@ async function processAiResponse(session, message, clients, ctx = {}) {
           ),
           // What she organized while dreaming (her own tables, this person's
           // rows only) and any question she wants to ask them. A child's
-          // memories never reach athena_mind. Time-boxed.
+          // memories never reach athena_mind. Time-boxed. Skipped while
+          // dreaming is off (services/dreams/index.js).
           safeBlock("dreams", () =>
-            dreams.promptBlock(profileId, message, { sessionId: session.id }),
+            dreams.enabled()
+              ? dreams.promptBlock(profileId, message, { sessionId: session.id })
+              : null,
           ),
           // What the coding agents found in an investigation she started —
           // when asked about it, or once when a finding first arrives.

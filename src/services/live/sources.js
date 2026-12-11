@@ -115,7 +115,7 @@ const SOURCES = [
 	},
 	{
 		id: "athena",
-		doc: '`{ "source": "athena" }` — your own side: what you brought up unprompted lately, actions waiting for their OK and what you did recently, things you\’re keeping an eye on, your latest dream and the questions you want to ask them, your research studies, and any look requests waiting on the phone.',
+		doc: '`{ "source": "athena" }` — your own side: what you brought up unprompted lately, actions waiting for their OK and what you did recently, things you\’re keeping an eye on, your research studies, and any look requests waiting on the phone.',
 		read: athenaBlocks,
 	},
 	{
@@ -295,8 +295,9 @@ async function athenaBlocks(profileId) {
 			return [actions.pendingBlock(pending), actions.recentBlock(recent)].filter(Boolean).join("\n\n") || null;
 		},
 		() => require("../attention").promptBlock(profileId),
-		async () => labelled("Your latest dream", await require("../dreams/log").latest()),
-		async () => labelled("Questions you want to ask them (from your dreams)", await require("../dreams/log").questionsFor(profileId)),
+		// Dreaming is off unless ATHENA_DREAMING=on (services/dreams/index.js).
+		async () => (require("../dreams").enabled() ? labelled("Your latest dream", await require("../dreams/log").latest()) : null),
+		async () => (require("../dreams").enabled() ? labelled("Questions you want to ask them (from your dreams)", await require("../dreams/log").questionsFor(profileId)) : null),
 		async () => labelled("Your research studies", await require("../research").list(profileId)),
 		async () => labelled("Look requests waiting on their phone", await require("../lookRequests").pendingFor(profileId)),
 	]);

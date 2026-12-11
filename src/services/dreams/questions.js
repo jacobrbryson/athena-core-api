@@ -165,6 +165,16 @@ async function expireStale() {
 	return res.affectedRows || 0;
 }
 
+/**
+ * Dreaming is off (see index.js): no dream will follow up on a question still
+ * waiting, so retire them all rather than leave them to be asked. Expired, not
+ * deleted — prune() clears them after 30 days like any other.
+ */
+async function retirePending() {
+	const [res] = await pool.query(`UPDATE athena_dream_question SET status = 'expired' WHERE status = 'pending'`);
+	return res.affectedRows || 0;
+}
+
 /** Answers are data and stay; unanswered questions older than 30 days are just clutter. */
 async function prune(days = 30) {
 	const [res] = await pool.query(
@@ -185,5 +195,6 @@ module.exports = {
 	answerFromChat,
 	answeredFor,
 	expireStale,
+	retirePending,
 	prune,
 };

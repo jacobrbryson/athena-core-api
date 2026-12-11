@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-10 — Dreaming switched off by the owner (not worth what it cost; to be revisited). No nightly dream, nothing from it in chat or Live, waiting questions retired, and every Dreams screen removed: Home's Dreams card and header node, System → Dreams and its Overview panel, the phone menu entry, and dreaming's questions in the bell. Back on only with ATHENA_DREAMING=on, and the screens would need rebuilding — `dreaming.md`, `companion-dashboard.md`, `system.md` (status: partial)
+
 - 2026-11-30 — Images in chat: attach, paste or drop up to eight screenshots or photos, and I make, redesign or edit images with OpenAI's models right in the conversation, with follow-ups, painted-area edits, shape and quality choices, and a library; kept in a private bucket until you delete them. Adult messages can be 6,000 characters. Needs migration 0131 and the athena-chat-images bucket. Not deployed yet — `chat-images.md` (status: partial)
 
 - 2026-11-30 — Live conversation: less praise and fewer recaps, riddles get hints instead of the answer, she laughs, and she stays inside a story; on the phone a long story over road noise no longer ends the conversation and she says goodbye once; the phone needs a new APK — `live-conversation.md` (status: partial)

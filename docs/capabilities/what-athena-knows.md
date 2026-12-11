@@ -16,7 +16,7 @@ ask me. For every account you can link it says whether it is linked, what I read
 from it, whether I can change anything in it, and when I last read it. Under that
 is a count of what I remember, grouped by kind, and the other things I hold that
 did not come from an account: photos you kept, your community list, the family
-health watch, news pages you chose, and what I build overnight while dreaming.
+health watch, and news pages you chose.
 
 I read linked accounts when a question needs them. I do not keep a copy of your
 inbox or calendar.

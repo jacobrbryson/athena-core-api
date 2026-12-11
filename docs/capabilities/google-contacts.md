@@ -1,7 +1,7 @@
 ---
 id: google-contacts
 title: Google Contacts
-summary: I read your Google Contacts (read-only) and overnight link numbers, emails, birthdays and photos to the people I know.
+summary: I read your Google Contacts (read-only) — birthdays when you ask; the overnight linking to people I know is off while dreaming is switched off.
 where: the ⋯ menu (top right) → Connected apps → Google → Contacts → Connect (or approve it when you sign in)
 status: live
 surfaces: [companion]
@@ -15,12 +15,11 @@ With Google Contacts connected I can read your address book — names,
 nicknames, phone numbers, email addresses, the relationships you've recorded
 ("spouse", "mother"), birthdays, addresses, workplaces and profile pictures.
 
-I don't flip through it while we talk. Each night, while I dream, I compare
-your contacts with the people you've told me about and link them up: your
-sister's entry gets her phone number, birthday and photo; someone I only know
-from your contacts can become someone I know. When a match is likely but not
-certain, I'll ask you rather than guess. After that, "what's Emma's number?"
-or "when is Dad's birthday?" can be answered from what I've organized.
+I used to link your contacts to the people you've told me about overnight,
+while dreaming. Dreaming is switched off for now (since 2026-12-10, see
+`dreaming.md`), so that overnight linking doesn't happen and I don't ask you
+about likely matches. Birthdays still come from your contacts when you ask
+(`birthdays.md`).
 
 It is read-only. I can't add, change, or delete a contact.
 
