@@ -1,10 +1,11 @@
 # Camera sightings v2: local recognition
 
 **Status (2026-12-06):** the owner approved option B and phase 0 ("Approve,
-start phase 0"). Phase 0 is built but not deployed: the `unsure` label, the
-Accuracy check (migration `0135_sighting_eval`, not applied), and the
-baseline scorer (`src/services/sightingsEval.js`). Phases 1–4 are not built.
-The decisions in section 7 other than 1 and 6 are still open.
+start phase 0"). Phase 0 is live since 2026-12-06 (core_api 3b20b51,
+companion a63ab7f): the `unsure` label, the Accuracy check (migration
+`0135_sighting_eval`, applied), and the baseline scorer
+(`src/services/sightingsEval.js`). Phases 1–4 are not built. Decisions 1, 2
+and 6 in section 7 are made; 3, 4, 5 and 7 are still open.
 Decisions that need the owner are marked **DECIDE** and collected at the end.
 
 The owner, 2026-12-06: sightings "often labels me stranger" because the frame
@@ -265,8 +266,9 @@ initiative is enabled by this work. Rules stay as the owner has set them.
   the owner clears them.
 - Children: the gallery already holds the children's photos (flagged when the
   feature shipped). v2 adds face/body templates for them, kept only on the
-  household PC. **DECIDE:** the owner confirms this for the children, or
-  children are body-only (no face templates).
+  household PC. **Decided 2026-12-07:** face and body templates for the
+  children are fine (the owner: "children footage is fine on my property").
+  They stay on BT-ONE like everyone else's.
 
 ## 4. Expected accuracy, and how it will be proven
 
@@ -324,7 +326,7 @@ today. If any phase turns out to need a protected file, it stops and asks.
 ## 7. Decisions for the owner
 
 1. **Approve recommendation B** (local identity on BT-ONE; Gemini only for packages and descriptions, no gallery photos sent).
-2. **Children's templates:** face + body templates for the children, kept only on BT-ONE, or body-only.
+2. **Children's templates:** face + body templates for the children, kept only on BT-ONE, or body-only. **Decided 2026-12-07: face + body** ("children footage is fine on my property").
 3. **Stranger alerts and "unsure":** should a stranger rule also fire on `unsure` (proposed default: yes, worded differently, switchable per rule)?
 4. **Capture:** a short clip per person event (better accuracy, more battery) or a 3-snapshot burst. Measured in phase 2 either way.
 5. **Descriptions** of unknown vehicles and animals: Gemini (one frame, < $1/mo) or local `qwen2.5vl:7b` ($0, fully offline).
