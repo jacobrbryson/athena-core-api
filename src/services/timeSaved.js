@@ -43,6 +43,13 @@ const MINUTES = {
   remember_fact: 0.5, // writing the note down yourself
   log_health_update: 0.5, // writing the reading down yourself
   log_food: 0.5, // open Health, find the food, log it
+  update_food_entry: 0.25, // find the entry and fix it
+  remove_food_entry: 0.1, // find the entry and tap remove
+  change_favorite_food: 0.25, // open favorites and edit one
+  set_nutrition_targets: 0.25, // open Targets and type a number
+  log_symptom: 0.25, // writing it down yourself
+  update_symptom: 0.1, // finding it and filling in the end
+  remove_symptom: 0, // undoing a mistake saves nothing
   dismiss_email: 0, // hides a row in Athena's own list; Gmail is untouched
   look_through_camera: 0, // no fair hand-done equivalent to price yet
   remind_at_place: 0, // nothing you'd do by hand that this replaces, so nothing to price

@@ -69,11 +69,12 @@ async function add(profileId, body = {}) {
 	const startedOn = body.started_on || body.today || new Date().toISOString().slice(0, 10);
 	const s = valid({ ...body, started_on: startedOn, ended_on: body.ongoing === true ? null : body.ended_on || startedOn });
 	const uuid = uuidv4();
+	const source = body.source === "chat" ? "chat" : "manual";
 	await pool.query(
-		`INSERT INTO symptom_log (uuid, profile_id, ${EDITABLE.join(", ")}, source) VALUES (?, ?, ${EDITABLE.map(() => "?").join(", ")}, 'manual')`,
-		[uuid, profileId, ...EDITABLE.map((f) => s[f])],
+		`INSERT INTO symptom_log (uuid, profile_id, ${EDITABLE.join(", ")}, source) VALUES (?, ?, ${EDITABLE.map(() => "?").join(", ")}, ?)`,
+		[uuid, profileId, ...EDITABLE.map((f) => s[f]), source],
 	);
-	return entryOf({ uuid, ...s });
+	return entryOf({ uuid, source, ...s });
 }
 
 /** Change only what's sent; `ended_on` ends one, `ongoing: true` reopens it. Null when it isn't theirs. */
@@ -104,4 +105,25 @@ async function list(profileId, { today, days = 92 } = {}) {
 	return { today: day, from, kinds: Object.entries(KINDS).map(([kind, name]) => ({ kind, name })), entries: rows.map(entryOf) };
 }
 
-module.exports = { KINDS, add, update, remove, list };
+// ---------------------------------------------------------------------------
+// Chat grounding
+// ---------------------------------------------------------------------------
+
+const KEYWORDS = /\b(symptoms?|head ?aches?|migraines?|sinus(?:es)?|congest(?:ed|ion)|sore throat|cough(?:ing)?|fever|constipat(?:ed|ion)|diarrhea|bloat(?:ed|ing)|heartburn|nause(?:a|ous)|stomach|fatigued?|dizz(?:y|iness)|brain fog|(?:back|joint|muscle) pain|swelling|rash|hurts?|aches?|aching|feel(?:ing)? (?:sick|bad|awful|better|worse|off))\b/i;
+const matches = (message) => typeof message === "string" && KEYWORDS.test(message);
+const CONTEXT_DAYS = 30;
+
+/** Their own recent symptoms, for the prompt. Adults only; null when none are logged. */
+async function buildContext(profileId, { message, audience, force = false, today } = {}) {
+	if (!profileId || audience !== "adult" || !(force || matches(message))) return null;
+	const day = today || (await require("./foodLog").dayOf(profileId, null).then((d) => d.today).catch(() => undefined));
+	const { entries } = await list(profileId, { today: day, days: CONTEXT_DAYS });
+	if (!entries.length) return null;
+	const line = (e) => `- ${e.name}${e.severity ? `, ${e.severity} of 5` : ""}: ${e.started_on}${e.started_time ? ` ${e.started_time}` : ""}${e.ongoing ? ", still going" : e.ended_on !== e.started_on ? ` to ${e.ended_on}` : ""}${e.notes ? ` ("${e.notes}")` : ""}`;
+	return [
+		`Their own symptom history, last ${CONTEXT_DAYS} days, only what they logged. It is private to them: nobody else in the family can see it, so don't bring it up in front of others. Report it; never diagnose or say what caused it.`,
+		...entries.slice(0, 40).map(line),
+	].join("\n");
+}
+
+module.exports = { KINDS, valid, add, update, remove, list, matches, buildContext };

@@ -30,6 +30,12 @@ allow "Log food" once so I can do it straight away. Something you've starred or
 logged lately takes the numbers you already have; anything else I look up when
 it's logged. It works in chat, in live conversation and hands-free.
 
+By talking I can also log several servings ("two servings of my breakfast
+bowl"), fix what's logged ("make that lasagna 3 servings", "it was 400
+calories"), take a food out, save, edit or remove a favorite, and set or clear
+your daily targets and body goals ("cap my sodium at 2,000"). Numbers for those
+come from you, never from me, and I always ask before making the change.
+
 I also keep sodium and fiber, and where a label or database has them sugar,
 saturated fat, potassium, caffeine, alcohol and common vitamins and minerals.
 You'll see sodium and fiber for the day and averaged over the month. A food
@@ -155,8 +161,8 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 ## Limits
 
 - From a conversation I can log food, up to six foods at a time and up to seven
-  days back. I can't correct or remove an entry, or change your program or
-  targets, from a conversation; that's the Health page.
+  days back, and fix or remove one up to 92 days back. I can't change your
+  training program or tick a session from a conversation; that's the Health page.
 - If a food name could mean two of yours, or "my usual" matches nothing you've
   logged, I ask instead of guessing. Say "another" to log the same thing twice
   in a day; otherwise I treat a repeat as already done.
@@ -168,8 +174,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   search); when the search finds nothing I estimate typical values and say so.
   A plate is my estimate from the photo, not a weighed measurement.
 - A barcode logs exactly one serving as the package defines it; edit the entry
-  and change Servings if you ate more. By talking I log one serving too; set
-  more in the app.
+  and change Servings if you ate more, or tell me how many you had.
 - Sodium, fiber and the rest from a photo or a description are estimates, and
   are left unknown when I can't tell. Vitamins and minerals come only from a
   barcode or the USDA, and aren't shown on a screen yet.
@@ -202,6 +207,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Favorites + corrections (migration `0074_nutrition_favorites`: `nutrition_favorite`, `nutrition_entry.source/serving/barcode`): `GET /dashboard/health/nutrition?date=&today=` (a past day's log), `PATCH /dashboard/health/nutrition/:uuid`, `POST /dashboard/health/favorites`, `DELETE /dashboard/health/favorites/:uuid`, `POST /dashboard/health/favorites/:uuid/log`. The nutrition payload also carries `recent` (`healthPlan.recentFoods`: last 25 distinct labels, case-insensitive, not starred, from the newest 400 entries); logging one is a plain `POST /dashboard/health/nutrition` with source `manual`. An entry is starred when a favorite has its label; correcting a starred entry updates the favorite.
 - Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
 - Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.
+- Changing by talking (owner-authorized 2026-12-12): `update_food_entry`, `remove_food_entry`, `change_favorite_food`, `set_nutrition_targets` in `src/services/actions/healthActions.js`, decided in `src/services/healthChat.js` (adult check, name matching, ranges; numbers are for one serving; weights in lb). None may be standing. `log_food` takes `food_servings`. They are `jsonParams` actions (see `registry.js`).
 - Body targets (2026-12-04): migrations `0132_body_targets` (`target_body_fat_percent`, `target_lean_mass_kg`) and `0133_body_target_starts` (`target_weight_kg`, `start_weight_kg`, `start_body_fat_percent`, `start_lean_mass_kg`; carries the old range's high end over as the goal, leaves `target_weight_low/high_kg` unread). `saveTargets` now writes only the fields sent (the daily form and `BodyTargetsEditor` each save their own); `targets()` reads `SELECT *` so the page still loads before the migration. UI: `BodyTargetsEditor`, `towardGoal`, `GoalRow` in `HealthPage.tsx`.
-- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodSearch.test.js`, `src/services/foodLog.test.js`
+- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodSearch.test.js`, `src/services/foodLog.test.js`, `src/services/healthChat.test.js`
 - Notes: "done" from WHOOP is computed on read from `athena_workout` (via `workoutHistory.list`), never stored, so a deleted workout can't leave a stale tick. The client sends its local date (`today=`) because the server can't know the person's day. Hero image: `companion/public/assets/heart.png`.

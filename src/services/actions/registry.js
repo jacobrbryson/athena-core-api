@@ -22,6 +22,10 @@
  *   standing       may a standing approval ever skip the per-action prompt?
  *   describe       one line the model reads, saying when to propose this
  *   params         model-facing parameter doc (name -> description)
+ *   jsonParams     true: in typed chat its params arrive as one JSON string,
+ *                  `params_json`, instead of a schema field each (paramsSchema).
+ *                  New actions should set it: Gemini's limit on the reply
+ *                  schema leaves room for only a few more fields.
  *   alternatives   optional; what to offer instead when this one doesn't fit.
  *                  A hint the model reads, nothing more — whatever it proposes
  *                  instead goes through that action's own normalize().
@@ -392,6 +396,8 @@ const ACTIONS = [
 	// update_item, remove_item, archive_collection — Athena's own records only.
 	// collections/actions.js says what each accepts and which may be standing.
 	...require('../collections/actions'),
+	// Food corrections, favorites, targets and symptoms (owner-authorized 2026-12-12).
+	...require('./healthActions'),
 	{
 		id: "update_grocery_list",
 		label: "Update the grocery list",
@@ -1661,11 +1667,12 @@ const ACTIONS = [
 			"Log what the person says THEY ate or drank to their food log: \"log my usual breakfast\", " +
 			'"I had two eggs and toast", "put down a protein shake". Only when they ask you to log it or ' +
 			"are plainly reporting a meal for their log, never because food came up.",
-		alternatives: "To change or remove something already logged, send them to the Health page's Today list.",
+		alternatives: "To change something already logged ('make that 3 servings') use update_food_entry; to take it out, remove_food_entry.",
 		params: {
 			foods:
 				"The foods, up to 6. Use the exact name of one of their starred or recent foods when that is what they mean, " +
 				'otherwise their own words with the amount ("two scrambled eggs", "large Big Mac meal"). Repeat a name to log it twice. Never include calories or macros. Required.',
+			food_servings: "Optional. How many servings of each, one number per food in the same order ([3, 1]), when they said servings or portions.",
 			food_day: 'Optional. "today" (default), "yesterday", or YYYY-MM-DD up to 7 days back.',
 			food_again: "true only when they say it's another one of something already logged (\"another coffee\"). Omit otherwise.",
 		},
@@ -3518,6 +3525,12 @@ const BY_ID = new Map([...ACTIONS, ...DIRECT_ACTIONS].map((a) => [a.id, a]));
  * Listing names here only lets the model WRITE them; normalize() still decides
  * what each action accepts, so this widens nothing a person can be asked to
  * approve. Types follow what normalize() reads.
+ *
+ * Gemini refuses the WHOLE reply schema past a size ("too many states"), which
+ * drops every chat turn to the backup models. Measured 2026-12-12: with these
+ * fields, 5 more strings fit and 10 don't. So an action marked `jsonParams`
+ * adds none; its params come in the one `params_json` string, parsed by
+ * withJsonParams and then checked by normalize() like any others.
  */
 const PARAM_TYPES = {
 	operation: { type: "string", enum: ["add", "bought"] },
@@ -3554,6 +3567,7 @@ const PARAM_TYPES = {
 	feeling_better: { type: "boolean" },
 	foods: { type: "array", items: { type: "string" } },
 	food_again: { type: "boolean" },
+	food_servings: { type: "array", items: { type: "number" } },
 	email_triage_uuids: { type: "array", items: { type: "string" } },
 	// Collections (owner-authorized 2026-11-28).
 	collection_per_person: { type: "boolean" },
@@ -3621,7 +3635,7 @@ function paramOrder() {
 	const first = [];
 	const after = new Map(); // name -> names that must come later
 	const before = new Map(); // name -> count of names that must come earlier
-	for (const action of ACTIONS) {
+	for (const action of ACTIONS.filter((a) => !a.jsonParams)) {
 		const own = Object.keys(action.params || {});
 		for (const name of own) {
 			if (!after.has(name)) {
@@ -3652,8 +3666,29 @@ function paramOrder() {
 	return [...order, ...first.filter((n) => !order.includes(n))];
 }
 
+/** The one field a `jsonParams` action's params arrive in. */
+const JSON_PARAMS = "params_json";
+
+/**
+ * A proposal's params with `params_json` opened up, for an action that uses it.
+ * Still untrusted: normalize() decides what any of it means. Params sent as
+ * plain fields (the live conversation does) are used as they are.
+ */
+function withJsonParams(action, params) {
+	const given = params && typeof params === "object" ? params : {};
+	if (!action.jsonParams || typeof given[JSON_PARAMS] !== "string") return given;
+	let opened = null;
+	try {
+		opened = JSON.parse(given[JSON_PARAMS]);
+	} catch {
+		// Refused below.
+	}
+	if (!opened || typeof opened !== "object" || Array.isArray(opened)) throw invalid("params_json must be one JSON object of this action's parameters");
+	return opened;
+}
+
 function paramsSchema() {
-	const order = paramOrder();
+	const order = [...paramOrder(), JSON_PARAMS];
 	const properties = {};
 	for (const name of order) properties[name] = PARAM_TYPES[name] || { type: "string" };
 	// Gemini-only keyword (openaiCompat strips it for strict mode).
@@ -3665,4 +3700,4 @@ function get(id) {
 	return (typeof id === "string" && BY_ID.get(id)) || null;
 }
 
-module.exports = { ACTIONS, DIRECT_ACTIONS, MEDIA_CONTROLS, get, invalid, paramsSchema };
+module.exports = { ACTIONS, DIRECT_ACTIONS, MEDIA_CONTROLS, get, invalid, paramsSchema, withJsonParams };

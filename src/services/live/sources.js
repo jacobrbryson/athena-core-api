@@ -58,9 +58,10 @@ const SOURCES = [
 	},
 	{
 		id: "health",
-		doc: '`{ "source": "health" }` — their training program this week, food logged today against their targets, and their scale readings. (WHOOP, Fitbit and heart rate are their own sources.)',
+		doc: '`{ "source": "health" }` — their training program this week, food logged today against their targets, the symptoms they logged lately, and their scale readings. (WHOOP, Fitbit and heart rate are their own sources.)',
 		read: async (profileId) => Promise.all([
 			require("../healthPlan").buildContext(profileId, { message: "", audience: "adult", force: true }),
+			require("../symptomLog").buildContext(profileId, { audience: "adult", force: true }).catch(() => null),
 			connected(profileId, "health"),
 		]),
 	},

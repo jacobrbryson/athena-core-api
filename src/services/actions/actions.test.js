@@ -1041,8 +1041,22 @@ describe("the reply schema's params (2026-10-04)", () => {
 	// {} — every chat proposal arrived empty until params were spelled out.
 	const schema = registry.paramsSchema();
 
-	test("names every param every action declares, so the model can write them", () => {
-		for (const action of registry.ACTIONS) {
+	test("actions added since the schema filled up take one JSON string, checked like any other", async () => {
+		const action = { jsonParams: true };
+		expect(schema.properties.params_json).toEqual({ type: "string" });
+		expect(registry.withJsonParams(action, { params_json: '{"food_entry":"lasagna"}' })).toEqual({ food_entry: "lasagna" });
+		expect(registry.withJsonParams(action, { food_entry: "lasagna" })).toEqual({ food_entry: "lasagna" });
+		for (const bad of ["", "nope", "[1]", "null", '"x"']) expect(() => registry.withJsonParams(action, { params_json: bad })).toThrow("one JSON object");
+		// An action with its own fields never reads it.
+		expect(registry.withJsonParams({}, { params_json: '{"a":1}' })).toEqual({ params_json: '{"a":1}' });
+		expect(actions.promptBlock([registry.get("log_symptom")])).toContain("params.params_json");
+		// Past roughly this many, Gemini refuses the whole reply schema (measured
+		// 2026-12-12). A new action belongs in jsonParams, not in a higher number.
+		expect(Object.keys(schema.properties).length).toBeLessThanOrEqual(150);
+	});
+
+	test("names every param every other action declares, so the model can write them", () => {
+		for (const action of registry.ACTIONS.filter((a) => !a.jsonParams)) {
 			for (const name of Object.keys(action.params)) {
 				expect(schema.properties[name]).toBeDefined();
 			}
@@ -1067,7 +1081,7 @@ describe("the reply schema's params (2026-10-04)", () => {
 	test("orders the fields so every action's own params come in its own order", () => {
 		expect(schema.propertyOrdering.sort()).toEqual(Object.keys(schema.properties).sort());
 		const order = registry.paramsSchema().propertyOrdering;
-		for (const action of registry.ACTIONS) {
+		for (const action of registry.ACTIONS.filter((a) => !a.jsonParams)) {
 			const positions = Object.keys(action.params).map((n) => order.indexOf(n));
 			expect({ id: action.id, inOrder: positions.every((p, i) => i === 0 || p > positions[i - 1]) }).toEqual({
 				id: action.id,

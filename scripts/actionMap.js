@@ -77,6 +77,11 @@ const RULES = [
 	[/^\/dashboard\/health\/family\/:uuid\/entries\/:entry/, "Family health", GAP],
 	[/^\/dashboard\/health\/family/, "Family health", ["log_health_update"]],
 	[/^\/dashboard\/health\/(favorites\/:uuid\/log|nutrition)$/, "Nutrition", ["log_food"]],
+	[/^\/dashboard\/health\/nutrition\/:uuid$/, "Nutrition", ["update_food_entry", "remove_food_entry"]],
+	[/^\/dashboard\/health\/favorites/, "Nutrition", ["change_favorite_food"]],
+	[/^\/dashboard\/health\/targets$/, "Nutrition", ["set_nutrition_targets"]],
+	[/^\/dashboard\/health\/symptoms$/, "Symptoms", ["log_symptom"]],
+	[/^\/dashboard\/health\/symptoms\/:uuid$/, "Symptoms", ["update_symptom", "remove_symptom"]],
 	[/^\/dashboard\/health\/nutrition\/describe/, "Nutrition", ["log_food"]],
 	[/^\/dashboard\/health\/nutrition\/scan/, "Nutrition", INTERNAL],
 	[/^\/dashboard\/health\/(nutrition|favorites|targets)/, "Nutrition", GAP],
@@ -131,7 +136,7 @@ const READS = {
 	"Family health": ["block", null], Community: ["block", null], Work: ["block (workplace names)", null],
 	Websites: ["sometimes", null], Reminders: ["block", null], "Weather alerts": ["block (alerts), lookup (forecast)", "lookup (forecast only)"],
 	Places: ["block (with Community)", null], Dreams: ["sometimes", null], Property: ["lookup (porch light only)", "lookup (porch light only)"],
-	Training: ["lookup (WHOOP)", "lookup (WHOOP)"],
+	Training: ["lookup (WHOOP)", "lookup (WHOOP)"], Nutrition: ["sometimes", "lookup"], Symptoms: ["sometimes", "lookup"],
 };
 
 function routes() {

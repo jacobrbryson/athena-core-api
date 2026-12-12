@@ -1,5 +1,5 @@
 jest.mock('../helpers/db', () => ({ query: jest.fn() }));
-jest.mock('./healthPlan', () => ({ favorites: jest.fn(), recentFoods: jest.fn(), addEntry: jest.fn() }));
+jest.mock('./healthPlan', () => ({ favorites: jest.fn(), recentFoods: jest.fn(), addEntry: jest.fn(), timesFood: (f, k) => ({ ...f, calories: f.calories * k }) }));
 jest.mock('./foodScan', () => ({ describe: jest.fn() }));
 jest.mock('./audience', () => ({ audienceForProfile: jest.fn() }));
 const db = require('../helpers/db');
@@ -29,6 +29,18 @@ test('their own foods take their own numbers, on their local day', async () => {
   expect(p.foods.map((f) => [f.label, f.known, f.calories])).toEqual([['Breakfast bowl', true, 420], ['Fairlife protein shake', true, 150]]);
   expect(foodLog.summarize(p)).toBe('Log Breakfast bowl (420 kcal), Fairlife protein shake (150 kcal)');
   expect(JSON.stringify(p)).not.toContain('9000');
+});
+
+test('servings line up with the foods and multiply their own numbers', async () => {
+  foodScan.describe.mockResolvedValue({ entry: { uuid: 'u', label: 'Toast', calories: 160 } });
+  const p = await resolve({ foods: ['Turkey sandwich', 'toast'], food_servings: [3, 2] });
+  expect(foodLog.summarize(p)).toBe('Log 3 servings of Turkey sandwich (1140 kcal), 2 servings of "toast" (I\'ll look up the numbers)');
+  await foodLog.log(42, p);
+  expect(healthPlan.addEntry).toHaveBeenCalledWith(42, expect.objectContaining({ portions: 3, calories: 1140 }));
+  expect(foodScan.describe).toHaveBeenCalledWith(42, { text: '2 servings of toast', eaten_on: '2026-11-27' });
+  expect(foodLog.sameAs(p, await resolve({ foods: ['Turkey sandwich', 'toast'], food_servings: [1, 2] }))).toBe(false);
+  await expect(resolve({ foods: ['Turkey sandwich', 'toast'], food_servings: [3] })).rejects.toThrow('one number for each food');
+  await expect(resolve({ foods: ['toast'], food_servings: [0] })).rejects.toThrow('between 0.1 and 100');
 });
 
 test('one plain word is what they had, not the nearest food of theirs', async () => {

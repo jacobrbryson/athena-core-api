@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-12 — Everything new in food and symptoms by talking: log several servings, fix or remove a logged food, save, edit or remove a favorite, set or clear daily targets and body goals; log, update, end or remove a symptom, and ask about the ones you've logged. Each asks first; "Log a symptom" and "Update a logged symptom" can be allowed once. The symptom log still has no screen — `training-and-nutrition.md`, `symptom-log.md` (status: partial)
+
 - 2026-12-12 — Food search bar in Log Food over your favorites, foods you've logged and the USDA database; set how many servings you had anywhere (the saved food stays at one); sodium and fiber kept per food with a daily total, a monthly average, a sodium limit and a fiber goal, plus sugar, saturated fat, potassium, caffeine, alcohol and vitamins where a label has them. Needs migration 0136 before deploy and the USDA_FDC_API_KEY secret for USDA results. Not deployed yet — `training-and-nutrition.md` (status: partial)
 
 - 2026-12-12 — Symptom log, backend only: a private history of headaches, constipation, sinus trouble and the like, to line up against food and sleep later. No screen and no logging by talking yet, so I don't mention it. Needs migration 0137 — `symptom-log.md` (status: planned)

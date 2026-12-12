@@ -56,42 +56,56 @@ function match(name, known) {
 	return near[0] || null;
 }
 
+/** "today", "yesterday" or a date, as their local day, no further back than `back` days. */
+async function dayOf(profileId, raw, { now = new Date(), back = MAX_BACK_DAYS } = {}) {
+	const today = dayIn(now, await zoneOf(profileId));
+	let day = today;
+	const asked = typeof raw === "string" ? raw.trim().toLowerCase() : "";
+	if (asked === "yesterday") day = addDays(today, -1);
+	else if (asked && asked !== "today") {
+		if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || Number.isNaN(Date.parse(asked))) throw invalid("A day (food_day, symptom_day) is today, yesterday or a date, YYYY-MM-DD");
+		day = asked;
+	}
+	if (day > today) throw invalid("That day hasn't happened yet");
+	if (day < addDays(today, -back)) throw invalid(`That's more than ${back} days back; older days are in the app`);
+	return { day, today };
+}
+
 /** Untrusted names in, vouched-for foods out. */
 async function resolve(profileId, raw = {}, now = new Date()) {
 	// Fails closed: a lookup that throws refuses the proposal.
 	if (!(await adult(profileId))) throw invalid("The food log is for adult accounts");
-	const names = (Array.isArray(raw.foods) ? raw.foods : [raw.foods]).map((f) => (typeof f === "string" ? f.replace(/\s+/g, " ").trim().slice(0, 200) : "")).filter((f) => f.length >= 2);
+	const asked = (Array.isArray(raw.foods) ? raw.foods : [raw.foods]).map((f) => (typeof f === "string" ? f.replace(/\s+/g, " ").trim().slice(0, 200) : ""));
+	const names = asked.filter((f) => f.length >= 2);
 	if (!names.length) throw invalid("Say what they ate or drank");
 	if (names.length > MAX_FOODS) throw invalid(`At most ${MAX_FOODS} foods at a time`);
 
-	const today = dayIn(now, await zoneOf(profileId));
-	let day = today;
-	const asked = typeof raw.food_day === "string" ? raw.food_day.trim().toLowerCase() : "";
-	if (asked === "yesterday") day = addDays(today, -1);
-	else if (asked && asked !== "today") {
-		if (!/^\d{4}-\d{2}-\d{2}$/.test(asked) || Number.isNaN(Date.parse(asked))) throw invalid("food_day is today, yesterday or a date, YYYY-MM-DD");
-		day = asked;
-	}
-	if (day > today) throw invalid("That day hasn't happened yet");
-	if (day < addDays(today, -MAX_BACK_DAYS)) throw invalid(`Food can be logged up to ${MAX_BACK_DAYS} days back; older days are on the Health page`);
+	const counts = raw.food_servings === undefined || raw.food_servings === null ? [] : [].concat(raw.food_servings);
+	if (counts.length && counts.length !== asked.length) throw invalid("food_servings needs one number for each food, in the same order");
+	const servings = counts.map(Number).filter((_, i) => asked[i].length >= 2);
+	if (servings.some((n) => !Number.isFinite(n) || n < 0.1 || n > 100)) throw invalid("Servings must be between 0.1 and 100");
+	const { day, today } = await dayOf(profileId, raw.food_day, { now });
 
 	const starred = await healthPlan.favorites(profileId);
 	const recent = await healthPlan.recentFoods(profileId, starred);
 	const known = [...starred.map((f) => ({ ...f, starred: true })), ...recent];
-	const foods = names.map((name) => {
+	const foods = names.map((name, i) => {
+		const many = servings[i] && servings[i] !== 1 ? { portions: Math.round(servings[i] * 100) / 100 } : {};
 		const hit = match(name, known);
-		if (hit) return { label: hit.label, known: true, starred: !!hit.starred, barcode: hit.barcode || null, ...Object.fromEntries(NUMBERS.map((k) => [k, hit[k] ?? null])) };
+		if (hit) return { label: hit.label, known: true, starred: !!hit.starred, barcode: hit.barcode || null, ...Object.fromEntries(NUMBERS.map((k) => [k, hit[k] ?? null])), ...many };
 		if (THEIRS.test(name)) {
 			const list = known.slice(0, 12).map((f) => `"${f.label}"`).join(", ");
 			throw invalid(`Nothing they've starred or logged lately is called "${name}"${list ? `. Theirs: ${list}` : ""}. Ask what was in it`);
 		}
-		return { label: name, known: false };
+		return { label: name, known: false, ...many };
 	});
 	return { foods, eaten_on: day, is_today: day === today, ...(raw.food_again === true || raw.food_again === "true" ? { again: true } : {}) };
 }
 
+const many = (f) => (f.portions ? `${f.portions} servings of ` : "");
+
 function summarize(p) {
-	const one = (f) => (f.known ? `${f.label}${f.calories != null ? ` (${Math.round(f.calories)} kcal)` : ""}` : `"${f.label}" (I'll look up the numbers)`);
+	const one = (f) => many(f) + (f.known ? `${f.label}${f.calories != null ? ` (${Math.round(f.calories * (f.portions || 1))} kcal)` : ""}` : `"${f.label}" (I'll look up the numbers)`);
 	return `Log ${p.foods.map(one).join(", ")}${p.is_today ? "" : ` for ${p.eaten_on}`}`.slice(0, 500);
 }
 
@@ -101,7 +115,7 @@ function summarize(p) {
  */
 function sameAs(earlier, params) {
 	if (params.again) return false;
-	const key = (p) => `${p?.eaten_on}|${(p?.foods || []).map((f) => norm(f.label)).sort().join("|")}`;
+	const key = (p) => `${p?.eaten_on}|${(p?.foods || []).map((f) => `${norm(f.label)}*${f.portions || 1}`).sort().join("|")}`;
 	return key(earlier) === key(params);
 }
 
@@ -115,11 +129,11 @@ async function log(profileId, params) {
 	const looked = [];
 	const missed = [];
 	for (const f of params.foods.filter((x) => x.known)) {
-		done.push(await healthPlan.addEntry(profileId, { ...f, eaten_on: params.eaten_on, source: f.starred ? "favorite" : "manual" }));
+		done.push(await healthPlan.addEntry(profileId, { ...(f.portions ? healthPlan.timesFood(f, f.portions) : f), eaten_on: params.eaten_on, source: f.starred ? "favorite" : "manual" }));
 	}
 	for (const f of params.foods.filter((x) => !x.known)) {
 		try {
-			const { entry } = await foodScan.describe(profileId, { text: f.label, eaten_on: params.eaten_on });
+			const { entry } = await foodScan.describe(profileId, { text: many(f) + f.label, eaten_on: params.eaten_on });
 			done.push(entry);
 			looked.push(entry);
 		} catch (err) {
@@ -134,4 +148,4 @@ async function log(profileId, params) {
 	return { ref: done[0].uuid, detail: bits.join(". ") || null };
 }
 
-module.exports = { resolve, summarize, sameAs, log, adult, zoneOf, dayIn, addDays, MAX_FOODS, _test: { match, norm } };
+module.exports = { resolve, summarize, sameAs, log, adult, zoneOf, dayOf, dayIn, addDays, MAX_FOODS, _test: { match, norm } };

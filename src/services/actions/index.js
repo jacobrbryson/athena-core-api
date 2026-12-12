@@ -218,7 +218,7 @@ function promptBlock(actions, { standing = [] } = {}) {
 	for (const action of actions) {
 		lines.push(`## ${action.id}`);
 		lines.push(action.describe);
-		lines.push("Parameters:");
+		lines.push(action.jsonParams ? "Parameters, all written as one JSON object in the string `params.params_json`:" : "Parameters:");
 		for (const [name, description] of Object.entries(action.params)) {
 			lines.push(`- ${name}: ${description}`);
 		}
@@ -352,17 +352,19 @@ async function attempt(profileId, sessionId, raw, ctx = {}) {
 	}
 
 	let params;
+	let sentParams = raw.params;
 	try {
+		sentParams = registry.withJsonParams(action, raw.params);
 		// Awaited because a descriptor may need to look something up to vouch
 		// for a param (remind_at_place resolves a place against the person's
 		// own points of interest). profileId is the caller's, never the model's.
-		params = await action.normalize(raw.params || {}, { ...ctx, profileId });
+		params = await action.normalize(sentParams, { ...ctx, profileId });
 	} catch (err) {
 		// The interesting failure. A model that keeps proposing invalid params
 		// is a prompt bug, and this line is where it shows up.
 		// The param NAMES the model sent, never their values: enough to see a
 		// field filled under the wrong name, without logging what the person said.
-		const sent = Object.keys(raw.params && typeof raw.params === "object" ? raw.params : {}).join(",") || "none";
+		const sent = Object.keys(sentParams && typeof sentParams === "object" ? sentParams : {}).join(",") || "none";
 		console.warn(`[actions] ${action.id} params rejected (sent: ${sent}): ${err.message}`);
 		return reject("params", err.message, {
 			actionId: action.id,

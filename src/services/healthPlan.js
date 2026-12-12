@@ -629,6 +629,8 @@ function matches(message) {
  */
 async function buildContext(profileId, { message, audience, force = false, today } = {}) {
 	if (!profileId || audience !== "adult" || !(force || matches(message))) return null;
+	// Their local day, the one food is logged on: in the evening the server's is already tomorrow.
+	if (!today) today = await require("./foodLog").dayOf(profileId, null).then((d) => d.today).catch(() => undefined);
 	const { program: prog, targets: tgt, nutrition: food } = await overview(profileId, { today });
 	const lines = [];
 	if (prog) {
@@ -661,14 +663,14 @@ async function buildContext(profileId, { message, audience, force = false, today
 	if (studied) lines.push(studied);
 	const names = [...(food?.favorites || []), ...(food?.recent || [])].slice(0, 30).map((f) => `"${f.label}"`);
 	if (names.length) lines.push(`Their starred and recent foods, by exact name (for log_food): ${names.join(", ")}.`);
-	lines.push("They set the program and targets up on the Health page. Athena can log food with the log_food action when it is offered; she cannot change the program, the targets or an entry already logged.");
+	lines.push("They set the program and targets up on the Health page. Athena can log and correct food, change favorites and set targets with her actions when they are offered; she cannot change the training program.");
 	return lines.join("\n");
 }
 
 module.exports = {
 	KINDS, KIND_SPORTS, program, saveProgram, endProgram, markSession,
 	targets, saveTargets, nutrition, history, addEntry, updateEntry, removeEntry, overview,
-	favorites, recentFoods, searchLogged, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, ENTRY,
+	favorites, recentFoods, searchLogged, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, timesFood, portionsOf, ENTRY, TARGETS,
 	matches, buildContext,
 	_test: { weekdayOf, mondayOf, addDays, totalsOf, streakOf },
 };
