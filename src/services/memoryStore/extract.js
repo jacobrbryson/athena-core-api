@@ -205,9 +205,14 @@ async function extractSession(
     const owner = Number(session.profile_id);
     const messages = all.filter(
       (m) =>
-        !m.is_human ||
-        m.profile_id == null || // written before speakers were recorded
-        Number(m.profile_id) === owner,
+        // Anyone else in a group conversation, Athena included: live/group
+        // learns from them, under their own name and only with their agreement.
+        // Her replies there repeat what others said (tested 2026-12-12: a
+        // guest's allergy was learned as the owner's).
+        m.voice_id == null &&
+        (!m.is_human ||
+          m.profile_id == null || // written before speakers were recorded
+          Number(m.profile_id) === owner),
     );
 
     // Somebody else did all the talking. Nothing to remember for this profile,

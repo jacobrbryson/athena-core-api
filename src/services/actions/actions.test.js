@@ -763,6 +763,18 @@ describe("standing approvals", () => {
 		expect(claim[1][1]).toBe(3); // the authority is named on the row
 	});
 
+	test("askFirst asks with a card even under a standing authority", async () => {
+		pool.query.mockImplementation(async (sql) => {
+			if (sql.includes("FROM athena_action_authority")) return [[{ id: 3, expires_at: null }]];
+			if (sql.includes("INSERT INTO athena_action\n")) return [{ affectedRows: 1 }];
+			if (sql.includes("FROM athena_action WHERE uuid")) return [[actionRow()]];
+			return [[], {}];
+		});
+		const { proposal } = await actions.attempt(PROFILE, 1, { id: "create_calendar_event", params: { title: "Dentist", ...soon() } }, { askFirst: true });
+		expect(proposal.status).toBe("pending");
+		expect(pool.query.mock.calls.some((c) => c[0].includes("SET status = 'executing'"))).toBe(false);
+	});
+
 	test("a standing authority does NOT skip the live access check", async () => {
 		access.assertModelAccess.mockRejectedValue(new Error("denied"));
 		pool.query.mockImplementation(async (sql) => {

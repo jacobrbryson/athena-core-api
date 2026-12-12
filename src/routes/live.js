@@ -48,6 +48,10 @@ router.post("/session", async (req, res) => {
 			timeZone: timeZoneOf(req),
 			// This client plays recorded "let me check" clips itself (an older one doesn't).
 			fillers: req.body?.fillers === true,
+			// This client has the voice matcher a group conversation needs.
+			canGroup: req.body?.canGroup === true,
+			room: req.body?.group === true,
+			groupId: live.group.idOf(req.body?.groupId),
 		});
 		res.set("Cache-Control", "no-store");
 		res.json(out);
@@ -63,14 +67,16 @@ router.post("/tool", async (req, res) => {
 		const found = await sessionFor(req, res);
 		if (!found) return;
 		const name = req.body?.name;
+		const groupId = live.group.idOf(req.body?.groupId);
 		if (name === live.TOOL) {
+			const onlyPublic = !!groupId && !(await live.group.mayRead(found.session, found.profileId, groupId, req.body?.voice));
 			const phoneLocation = typeof req.body?.location === "string" ? req.body.location : undefined;
-			return res.json(await live.lookUp(found.profileId, req.body?.args, { timeZone: timeZoneOf(req), phoneLocation }));
+			return res.json(await live.lookUp(found.profileId, req.body?.args, { timeZone: timeZoneOf(req), phoneLocation, onlyPublic }));
 		}
 		// Their spoken request is the approval; `heard` is what they said this turn.
 		if (name === live.ACT) {
 			const heard = typeof req.body?.heard === "string" ? req.body.heard : "";
-			return res.json(await live.act(found.session, found.profileId, req.body?.args, { heard }));
+			return res.json(await live.act(found.session, found.profileId, req.body?.args, { heard, groupId }));
 		}
 		res.status(400).json({ success: false, message: "Unknown tool" });
 	} catch (err) {
@@ -102,12 +108,37 @@ router.post("/turn", async (req, res) => {
 	try {
 		const found = await sessionFor(req, res);
 		if (!found) return;
-		const { heard, said, interrupted } = req.body || {};
-		res.json(await live.saveTurn(found.session, found.profileId, { heard, said, interrupted: interrupted === true }));
+		const { heard, said, interrupted, voice } = req.body || {};
+		res.json(await live.saveTurn(found.session, found.profileId, { heard, said, interrupted: interrupted === true, groupId: live.group.idOf(req.body?.groupId), voice }));
 	} catch (err) {
 		console.error("[live] save failed:", err.message);
 		res.status(500).json({ success: false, message: "Couldn't save that turn" });
 	}
 });
+
+/**
+ * A group conversation (services/live/group): one stretch of speech, a tap on
+ * the voices strip, two letters that were one person, and the end.
+ */
+function groupRoute(path, run) {
+	router.post(`/group/${path}`, async (req, res) => {
+		try {
+			const found = await sessionFor(req, res);
+			if (!found) return;
+			const groupId = live.group.idOf(req.body?.groupId);
+			if (!groupId) return res.status(400).json({ success: false, message: "Which conversation?" });
+			res.set("Cache-Control", "no-store");
+			res.json(await run(found, groupId, req.body));
+		} catch (err) {
+			if (err.status) return res.status(err.status).json({ success: false, message: err.message });
+			console.error(`[live] group ${path} failed:`, err.message);
+			res.status(500).json({ success: false, message: "That didn't go through" });
+		}
+	});
+}
+groupRoute("heard", (f, id, body) => live.groupHeard(f.session, f.profileId, id, body));
+groupRoute("voice", (f, id, body) => live.groupTap(f.session, f.profileId, id, body));
+groupRoute("merged", (f, id, body) => live.group.merged(f.session, f.profileId, id, body));
+groupRoute("end", (f, id) => live.group.learn({ groupId: id, profileId: f.profileId }));
 
 module.exports = router;

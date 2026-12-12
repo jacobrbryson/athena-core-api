@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-12 — Group conversation (beta, desktop browsers): she tells several voices apart around one microphone, saves and remembers someone's words only after they say "I, [name], consent to my voice being recorded", looks up your private things only for your own voice, and puts every action on a card; needs migration 0138 — `group-conversation.md`, `live-conversation.md` (status: partial)
+
 - 2026-12-12 — Symptoms have a screen: a card on Health to log one or say it's over, and a Symptoms page with a calendar, how often each one happens, and a year of history to edit. Nobody else in the family can see it — `symptom-log.md` (status: live)
 - 2026-12-12 — Everything new in food and symptoms by talking: log several servings, fix or remove a logged food, save, edit or remove a favorite, set or clear daily targets and body goals; log, update, end or remove a symptom, and ask about the ones you've logged. Each asks first; "Log a symptom" and "Update a logged symptom" can be allowed once. The symptom log still has no screen — `training-and-nutrition.md`, `symptom-log.md` (status: partial)
 

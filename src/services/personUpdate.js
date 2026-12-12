@@ -240,4 +240,4 @@ const focusOf = (resolved) =>
 		? { key: resolved.person.key, category: resolved.person.category, name: resolved.person.name, value: resolved.person.value }
 		: null;
 
-module.exports = { resolve, promptBlock, focusOf, search, personOf, leadName, UPDATE_AT, PICK_AT };
+module.exports = { people, resolve, promptBlock, focusOf, search, personOf, leadName, UPDATE_AT, PICK_AT };

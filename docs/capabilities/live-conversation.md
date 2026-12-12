@@ -98,7 +98,8 @@ you say goodbye or after ten seconds with nobody talking (twenty in the car).
 - Anyone near the microphone can ask me to do something. On the phone, with
   **Only my voice** on, I only act when it sounds like you; in the browser I
   can't tell voices apart. A few words in a noisy car can be too little to tell:
-  ask again in a full sentence.
+  ask again in a full sentence. With several people in the room, use a group
+  conversation instead, where I can.
 - On the phone I sound like a phone call during a live conversation (that's
   what lets the phone cancel my echo), through your earbuds if they're
   connected, otherwise the loudspeaker.

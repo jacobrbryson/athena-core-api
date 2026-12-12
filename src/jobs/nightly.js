@@ -69,6 +69,8 @@ async function maintenance({ dryRun }) {
 		memoryEnabled: (id) => memoryStore.memoryEnabledForProfile(id),
 	});
 	await step("extraction", () => memoryStore.extractPendingSessions({ audienceFor }), results);
+	// People who agreed to be remembered in a group conversation whose page closed before it was read.
+	await step("group_voices", () => require("../services/live/group").learn(), results);
 
 	// Reflect on the previous local day.
 	await step(

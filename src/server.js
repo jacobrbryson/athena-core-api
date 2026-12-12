@@ -39,6 +39,8 @@ app.use(["/memory/photos", "/vision/observe", "/vision/describe", "/projects/:uu
 // An image attached in chat: 8 MB, base64-encoded.
 app.use('/chat-images', express.json({ limit: '12mb' }));
 app.use('/dashboard/family/people/:factUuid/portrait', express.json({ limit: '200kb' }));
+// One stretch of speech from a group conversation: 20 s of 16 kHz audio, base64-encoded.
+app.use('/live/group/heard', express.json({ limit: '1200kb' }));
 app.use(express.json());
 
 // Keep fact embeddings in sync with every writer, and watch Orcwood health.

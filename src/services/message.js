@@ -83,14 +83,17 @@ async function addMessage(
   context = {},
 ) {
   const uuid = uuidv4();
+  // Somebody else in the room (services/live/group): never the owner's words.
+  const voice = Number.isSafeInteger(context.voiceId) ? context.voiceId : null;
   const speaker =
-    isHuman && Number.isFinite(Number(profileId)) ? Number(profileId) : null;
+    isHuman && !voice && Number.isFinite(Number(profileId)) ? Number(profileId) : null;
 
   await pool.query(
-    "INSERT INTO message (session_id, uuid, is_human, profile_id, text, mode, sources, reply_to_uuid, action_uuid, private_profile_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+    "INSERT INTO message (session_id, uuid, is_human, profile_id, text, mode, sources, reply_to_uuid, action_uuid, private_profile_id" +
+      (voice ? ", voice_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)" : ") VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)"),
     [sessionId, uuid, isHuman, speaker, message, mode,
       !isHuman && Array.isArray(sources) && sources.length ? JSON.stringify(sources) : null,
-      context.replyTo || null, context.actionUuid || null, context.privateProfileId || null],
+      context.replyTo || null, context.actionUuid || null, context.privateProfileId || null, ...(voice ? [voice] : [])],
   );
 
   return uuid;
@@ -166,7 +169,7 @@ async function getReplyAfter(sessionId, afterUuid, viewerProfileId = null) {
 /** Messages strictly newer than `since` (a DATETIME), oldest -> newest. */
 async function getMessagesSince(sessionId, since, limit = 40) {
   const [messages] = await pool.query(
-    `SELECT m.uuid, m.text, m.created_at, m.is_human, m.profile_id FROM message m
+    `SELECT m.uuid, m.text, m.created_at, m.is_human, m.profile_id, m.voice_id FROM message m
      WHERE m.session_id = ?${since ? " AND m.created_at > ?" : ""}
      ORDER BY m.created_at ASC LIMIT ?;`,
     since ? [sessionId, since, limit] : [sessionId, limit],

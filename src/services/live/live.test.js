@@ -376,3 +376,47 @@ describe("Live token usage (2026-12-06)", () => {
 	});
 });
 
+
+describe("several people in the room", () => {
+	const GID = "0b0f8a52-98f4-4a30-9d43-2f2b8f0c0a11";
+	const raw = { action: "add_calendar_event", params_json: '{"title":"Dinner"}', request: "add dinner" };
+
+	test("what she knows about the owner, and this chat, stay out of the room", async () => {
+		const out = await live.start(SESSION, 7, { room: true });
+		expect(out.groupId).toMatch(/^[0-9a-f-]{36}$/);
+		const { config } = gemini.liveToken.mock.calls[0][0];
+		const text = config.systemInstruction.parts[0].text;
+		expect(text).not.toContain("Wynter");
+		expect(text).not.toContain("Morning, Sam.");
+		expect(text).not.toContain("IS their approval");
+		expect(text).toContain("word for word");
+		expect(text).toContain("consent to my voice being recorded. From anyone who doesn't, I keep nothing");
+		expect(config.tools[0].functionDeclarations.map((d) => d.name)).toContain("stay_quiet");
+	});
+
+	test("the switch to a group is offered only by a client that can do it", async () => {
+		await live.start(SESSION, 7, {});
+		await live.start(SESSION, 7, { canGroup: true });
+		const names = gemini.liveToken.mock.calls.map(([c]) => c.config.tools[0].functionDeclarations.map((d) => d.name));
+		expect(names[0]).not.toContain("start_group");
+		expect(names[1]).toContain("start_group");
+	});
+
+	test("nobody's voice approves an action: always a card, never confirmVerbal", async () => {
+		actions.attempt.mockResolvedValue({ proposal: { uuid: "a-1", status: "pending", summary: "Dinner" }, rejected: null });
+		const out = await live.act(SESSION, 7, raw, { heard: "add dinner", groupId: GID });
+		expect(actions.attempt).toHaveBeenCalledWith(7, 11, expect.anything(), { askFirst: true });
+		expect(actions.confirmVerbal).not.toHaveBeenCalled();
+		expect(out).toMatchObject({ card: true });
+		expect(out.result).toContain("Not done yet");
+	});
+
+	test("the owner's sources are refused to any other voice; the weather isn't", async () => {
+		needs.clean.mockImplementation((asked, ids) => asked.filter((n) => ids.includes(n.source)));
+		needs.fetch.mockResolvedValue({ blocks: ["# Weather"], sources: [] });
+		expect((await live.lookUp(7, { needs: [{ source: "calendar" }] }, { onlyPublic: true })).result).toContain("Not read");
+		expect(needs.fetch).not.toHaveBeenCalled();
+		expect((await live.lookUp(7, { needs: [{ source: "weather" }, { source: "calendar" }] }, { onlyPublic: true })).result).toContain("# Weather");
+		expect(needs.fetch.mock.calls[0][1]).toEqual([{ source: "weather" }]);
+	});
+});

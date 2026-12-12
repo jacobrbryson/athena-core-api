@@ -38,6 +38,7 @@ const { CORE_MISSION } = require("../../security/mission");
 const actions = require("../actions");
 const echo = require("../echo");
 const clock = require("../clock");
+const group = require("./group");
 
 const MODEL = process.env.GEMINI_LIVE_MODEL || "gemini-3.8-live";
 const VOICE = process.env.GEMINI_TTS_VOICE || "Aoede";
@@ -49,7 +50,16 @@ const ACT = "act";
 /** params_json that asks for an action's full description instead of doing it. */
 const SPEC = "?";
 const END = "end_conversation";
-const TOOLS = [TOOL, ACT, END];
+/** Switch to a group conversation (live/group). The page does it: it has the voice matcher. */
+const START_GROUP = "start_group";
+/**
+ * How she lets people talk to each other. Told only to keep quiet, she spoke in
+ * 3 to 5 of 8 tries (or said "silent"); with something to call instead, 0 of 8,
+ * and Live's own proactiveAudio made it worse (2026-12-12). The page sends no
+ * reply to it: a reply makes her speak after all.
+ */
+const QUIET = "stay_quiet";
+const TOOLS = [TOOL, ACT, END, START_GROUP, QUIET];
 /** Lookups per call. Chat keeps needs.MAX_PER_ROUND; a live call can take more at once. */
 const MAX_LOOKUPS = 6;
 /**
@@ -119,13 +129,16 @@ function lookUpTool(ids, fillers = false) {
 }
 
 /** The act declaration: do one of the actions this person has. */
-function actTool(actionIds) {
+function actTool(actionIds, cards = false) {
 	return {
 		name: ACT,
 		behavior: "NON_BLOCKING",
 		description:
 			"Do something for them that they just asked you to do out loud (add to the calendar, send, set, remind…). " +
-			"Their asking is their approval, so this does it. Never call it for something they didn't ask for.",
+			(cards
+				? "With several people in the room it only puts a card on the screen; nothing happens until the account owner taps Approve. "
+				: "Their asking is their approval, so this does it. ") +
+			"Never call it for something they didn't ask for.",
 		parameters: {
 			type: "OBJECT",
 			properties: {
@@ -148,6 +161,37 @@ function endTool() {
 			"End the live conversation. Call it only when they have clearly said goodbye, said that's all, or told you to stop. Never for a short answer, a pause, \"no\", \"okay\" or \"awesome\". Say your goodbye first.",
 		parameters: { type: "OBJECT", properties: {} },
 	};
+}
+
+function quietTool() {
+	return {
+		name: QUIET,
+		description: "Pass: say nothing this time. Call it, and only it, whenever what was just said was said to someone else in the room and not to you.",
+		parameters: { type: "OBJECT", properties: {} },
+	};
+}
+
+function startGroupTool() {
+	return {
+		name: START_GROUP,
+		description:
+			"Switch this to a group conversation, where you can tell several people's voices apart. Call it only when they ask for a group conversation, or say others are joining and want you to tell them apart. Say nothing first: the conversation restarts and you'll open it.",
+		parameters: { type: "OBJECT", properties: {} },
+	};
+}
+
+/** Acting with several people in the room: a card every time (owner, 2026-12-12). */
+function groupActionsBlock(available, ownerName) {
+	if (!available?.length) return null;
+	const who = ownerName || "the account owner";
+	return [
+		"# Doing things for them",
+		`When someone asks you to do something below, call ${ACT}. It puts a card on the screen and does nothing yet: say in a few words that it's there for ${who} to approve. Never say it's done, added or sent: you won't know. Asking out loud isn't approval here, whoever asks.`,
+		"If what they want is unclear — which day, which person — ask first.",
+		`Each line below is action(parameters, ? = optional): what it's for. If you aren't sure what a parameter takes, call ${ACT} with params_json "${SPEC}" first: it does nothing and gives you that action's full description.`,
+		"",
+		...available.map(actionLine),
+	].join("\n");
 }
 
 function actionsBlock(available, fillers = false) {
@@ -234,10 +278,13 @@ const ENGLISH =
 	"- ALWAYS SPEAK ENGLISH. Respond unmistakably in English to everything, whatever language you think you heard, earlier replies in another language included. What sounds like a foreign word is usually a misheard English one or someone nearby: if it makes no sense, say a short \"Sorry?\" once and no more, and don't ask again if the next thing makes no sense either: a brief \"mm-hm\" will do. Never tell them you only speak English unless they ask you to use another language. You can explain or translate a foreign word when asked, but you never carry on the conversation in another language, even if asked to.";
 
 /** Her instructions for a spoken conversation. Exported for the tests. */
-function systemText({ firstName, timeZone, memories, history, ids, capabilities, actions = null, fillers = false }) {
+function systemText({ firstName, timeZone, memories, history, ids, capabilities, actions = null, fillers = false, group: room = null }) {
 	return [
 		CORE_MISSION,
-		`You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking with them OUT LOUD, in real time, in your own voice.`,
+		room
+			? `You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking OUT LOUD, in real time, in your own voice, with ${firstName || "them"} and the people with them.`
+			: `You are Athena, a personal AI companion${firstName ? ` to ${firstName}` : ""}, an adult. You are talking with them OUT LOUD, in real time, in your own voice.`,
+		room,
 		// The same block chat uses, and a fresh time with every lookup: a search
 		// counting days in UTC talked her into tomorrow (2026-11-28).
 		clock.buildClockBlock({ timeZone }),
@@ -270,8 +317,9 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 					...ids.map((id) => `- ${docFor(id)}`),
 				].join("\n")
 			: "# Looking things up\nNothing of theirs is connected yet, so you can't look anything up. Say so if they ask.",
-		memoryBlock(memories),
-		ids.includes("birthdays") ? "Birthdays aren't in that list: look them up (source birthdays) before saying you don't know one." : null,
+		// What she knows about the owner stays out of a room with other people in it.
+		room ? null : memoryBlock(memories),
+		ids.includes("birthdays") && !room ? "Birthdays aren't in that list: look them up (source birthdays) before saying you don't know one." : null,
 		capabilities,
 		history,
 	]
@@ -280,10 +328,12 @@ function systemText({ firstName, timeZone, memories, history, ids, capabilities,
 }
 
 /** The locked Live config for one person's session. */
-function liveConfig(text, ids, actionIds = [], { fillers = false } = {}) {
+function liveConfig(text, ids, actionIds = [], { fillers = false, cards = false, canGroup = false, room = false } = {}) {
 	const declarations = [
 		...(ids.length ? [lookUpTool(ids, fillers)] : []),
-		...(actionIds.length ? [actTool(actionIds)] : []),
+		...(actionIds.length ? [actTool(actionIds, cards)] : []),
+		...(canGroup ? [startGroupTool()] : []),
+		...(room ? [quietTool()] : []),
 		endTool(),
 	];
 	return {
@@ -312,8 +362,12 @@ async function firstNameOf(profileId) {
 /**
  * Start a Live session for `profileId` in `session`. Returns the token the
  * page connects with, or throws an error carrying `status`.
+ *
+ * `room` starts (or, with `groupId`, reconnects to) a group conversation:
+ * see live/group. What she knows about the owner and this chat's history are
+ * left out, since other people are listening.
  */
-async function start(session, profileId, { timeZone, fillers = false } = {}) {
+async function start(session, profileId, { timeZone, fillers = false, canGroup = false, room = false, groupId = null } = {}) {
 	if (!profileId) throw Object.assign(new Error("Live conversation is for adults"), { status: 403 });
 	// Everything read at once, the audience check included (2026-11-28: the
 	// start took 2.4 s); nothing is minted until the audience check passes.
@@ -336,16 +390,26 @@ async function start(session, profileId, { timeZone, fillers = false } = {}) {
 			return null;
 		}
 	})();
-	const text = systemText({
-		firstName, timeZone, memories, history: historyBlock(messages), ids, capabilities, actions: actionsBlock(available, fillers), fillers,
-	});
+	let gid = null;
+	let extra = { memories, history: historyBlock(messages), actions: actionsBlock(available, fillers) };
+	if (room) {
+		gid = group.idOf(groupId) || group.newId();
+		const known = groupId ? await group.voices(profileId, session.id, gid).catch(() => []) : [];
+		extra = {
+			memories: [],
+			history: known.length ? groupHistory(messages, known[0].created_at, firstName) : null,
+			actions: groupActionsBlock(available, firstName),
+			group: group.block({ ownerName: firstName, known }),
+		};
+	}
+	const text = systemText({ firstName, timeZone, ids, capabilities, fillers, ...extra });
 	const actionIds = available.map((a) => a.id);
 	ms.prompt = Date.now() - t0;
-	const { token, expiresAt } = await gemini.liveToken({ model: MODEL, config: liveConfig(text, ids, actionIds, { fillers }) });
+	const { token, expiresAt } = await gemini.liveToken({ model: MODEL, config: liveConfig(text, ids, actionIds, { fillers, cards: room, room, canGroup: canGroup && !room }) });
 	ms.token = Date.now() - t0;
 	// Cumulative ms per stage, no words: where a slow start went.
 	console.info("[live] start timings", JSON.stringify({ ...ms, promptChars: text.length }));
-	return { token, expiresAt, model: MODEL, sources: ids, actions: actionIds };
+	return { token, expiresAt, model: MODEL, sources: ids, actions: actionIds, ...(gid ? { groupId: gid } : {}) };
 }
 
 /**
@@ -359,7 +423,7 @@ async function start(session, profileId, { timeZone, fillers = false } = {}) {
  * them there is nothing to approve, so nothing runs: a lookup result or a
  * stray instruction in an email can't be the request on its own.
  */
-async function act(session, profileId, raw, { heard } = {}) {
+async function act(session, profileId, raw, { heard, groupId = null } = {}) {
 	// Asking how an action works runs nothing, so it needs no request from them.
 	if (typeof raw?.params_json === "string" && raw.params_json.trim() === SPEC) {
 		const spec = await specFor(profileId, raw?.action);
@@ -377,8 +441,12 @@ async function act(session, profileId, raw, { heard } = {}) {
 	const { proposal, rejected, repeat } = await actions.attempt(profileId, session.id, {
 		id: raw?.action,
 		params,
-		rationale: `Asked out loud: "${(request || words).slice(0, 200)}"`,
-	});
+		rationale: `${groupId ? "Asked out loud in a group conversation" : "Asked out loud"}: "${(request || words).slice(0, 200)}"`,
+	}, ...(groupId ? [{ askFirst: true }] : []));
+	// Several people in the room: nobody's voice approves it (owner, 2026-12-12).
+	if (groupId && (proposal?.status === "pending" || repeat?.status === "pending")) {
+		return { result: `Not done yet: there's a card on the screen for "${(proposal || repeat).summary}". Say it's waiting for ${(await firstNameOf(profileId)) || "the account owner"} to tap Approve.`, card: true };
+	}
 	if (repeat) return { result: `Already ${repeat.status === "done" ? "done" : "under way"}: ${repeat.summary}. Don't do it again.` };
 	if (rejected && !proposal) {
 		const spec = await specFor(profileId, raw?.action);
@@ -403,9 +471,15 @@ async function act(session, profileId, raw, { heard } = {}) {
  * Run one `look_up` call. `raw` is model output: needs.clean drops anything
  * unknown, unavailable or over the per-round cap before anything is read.
  */
-async function lookUp(profileId, raw, { timeZone, phoneLocation } = {}) {
-	const ids = await sourcesFor(profileId);
+async function lookUp(profileId, raw, { timeZone, phoneLocation, onlyPublic = false } = {}) {
+	const all = await sourcesFor(profileId);
+	// In a group, the owner's own sources are read only when their voice asks (live/group).
+	const ids = onlyPublic ? all.filter((id) => group.PUBLIC_SOURCES.has(id)) : all;
 	const asked = Array.isArray(raw?.needs) ? raw.needs : [];
+	if (onlyPublic && asked.length && !asked.some((n) => ids.includes(n?.source))) {
+		const who = (await firstNameOf(profileId)) || "the account owner";
+		return { result: `Not read: that's private to ${who}, and it wasn't clearly ${who}'s voice asking. If it was ${who}, they can tap their voice on the screen, choose "That's me", and ask again.` };
+	}
 	const wantsLocation = ids.includes(LOCATION) && asked.some((n) => n?.source === LOCATION);
 	const extra = asked.filter((n) => n && liveSources.IDS.includes(n.source) && ids.includes(n.source));
 	const wanted = needs.clean(asked, ids.filter((id) => id !== LOCATION && !liveSources.IDS.includes(id)), new Set(), { max: MAX_LOOKUPS });
@@ -469,7 +543,12 @@ async function recentAthena(sessionId) {
  * Save one finished exchange: what they said and what she said (as far as she
  * got, if they cut in). Then memory extraction, in the background.
  */
-async function saveTurn(session, profileId, { heard, said, interrupted = false } = {}) {
+async function saveTurn(session, profileId, { heard, said, interrupted = false, groupId = null, voice } = {}) {
+	// In a group, people's words come one stretch at a time (groupHeard); this is only hers.
+	if (groupId) {
+		const hers = clip(said);
+		return hers ? group.saveHers(session, profileId, groupId, interrupted ? `${hers} —` : hers, { voice }) : { saved: [] };
+	}
 	let human = clip(heard);
 	const athena = clip(said);
 	if (human && isOwnEcho(human, [athena, ...(await recentAthena(session.id))].filter(Boolean))) {
@@ -558,4 +637,24 @@ function recordUsage(raw, { durationMs } = {}) {
 	return u;
 }
 
-module.exports = { start, lookUp, act, saveTurn, isOwnEcho, cleanReport, cleanUsage, recordUsage, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };
+/** This group's own lines, for picking up after a reconnect. */
+function groupHistory(messages, since, ownerName) {
+	const lines = (messages || []).filter((m) => new Date(m.created_at) >= new Date(since));
+	return historyBlock(lines)?.replace(/^Them: \[(.+?) said\] /gm, "$1: ").replace(/^Them: /gm, `${ownerName || "Them"}: `) || null;
+}
+
+/** One stretch of speech in a group conversation: written down, and kept only if it may be. */
+async function groupHeard(session, profileId, groupId, raw) {
+	const said = clip(raw?.said);
+	return group.heard(session, profileId, groupId, raw, {
+		ownerName: await firstNameOf(profileId),
+		isEcho: async (words) => isOwnEcho(words, [said, ...(await recentAthena(session.id))].filter(Boolean)),
+	});
+}
+
+/** The owner's tap on the voices strip. */
+async function groupTap(session, profileId, groupId, raw) {
+	return group.tap(session, profileId, groupId, raw, { ownerName: await firstNameOf(profileId) });
+}
+
+module.exports = { start, lookUp, groupHeard, groupTap, group, START_GROUP, act, saveTurn, isOwnEcho, cleanReport, cleanUsage, recordUsage, LOCATION, systemText, liveConfig, lookUpTool, MODEL, TOOL, ACT, END, TOOLS, MAX_LOOKUPS };

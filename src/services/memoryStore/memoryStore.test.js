@@ -571,6 +571,20 @@ describe("extraction sweep and cursor", () => {
 		expect(cursorWrites()).toHaveLength(1);
 	});
 
+	test("other people in a group conversation, and her answers there, never feed the owner's memories", async () => {
+		fakeDb();
+		messageService.getMessagesSince.mockResolvedValue([
+			msg("I have the dentist at five", true, "2026-09-16 10:00:00"),
+			{ ...msg("[Marcus said] I'm allergic to dairy", true, "2026-09-16 10:00:05"), voice_id: 2 },
+			{ ...msg("You mentioned a dairy allergy", false, "2026-09-16 10:00:09"), voice_id: 1 },
+		]);
+		await extract.extractSession({ id: 7, profile_id: 42 }, { audience: "adult" });
+		const prompt = llm.generateJson.mock.calls[0][0].contents;
+		expect(prompt).toContain("dentist");
+		expect(prompt).not.toContain("dairy");
+		expect(cursorWrites()[0][1]).toEqual([7, "2026-09-16 10:00:09"]);
+	});
+
 	test("a window with no human messages costs nothing", async () => {
 		fakeDb();
 		messageService.getMessagesSince.mockResolvedValue([msg("just me talking", false, "2026-09-16 10:00:00")]);

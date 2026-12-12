@@ -320,6 +320,10 @@ async function propose(profileId, sessionId, raw, ctx = {}) {
  * next comes back through here like any other proposal. Nothing about a
  * rejection loosens a gate.
  *
+ * `ctx.askFirst` asks with a card even under a standing approval: in a group
+ * conversation anyone in the room could be the one asking (owner, 2026-12-12:
+ * "only you"). It can only add a tap, never take one away.
+ *
  * A standing execution that fails at the provider is returned as the failed
  * proposal (status "failed", error set) with `rejected` filled in, and the
  * original error is kept on `rejected.thrown` so propose() still throws.
@@ -385,7 +389,7 @@ async function attempt(profileId, sessionId, raw, ctx = {}) {
 
 	const summary = action.summarize(params);
 	const uuid = randomUUID();
-	const authority = action.standing ? await liveAuthority(profileId, action.id) : null;
+	const authority = action.standing && !ctx.askFirst ? await liveAuthority(profileId, action.id) : null;
 
 	await pool.query(
 		`INSERT INTO athena_action
