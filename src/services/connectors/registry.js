@@ -396,6 +396,55 @@ const PROVIDERS = {
 	},
 
 	// -----------------------------------------------------------------
+	// Fitbit and Pixel Watch, through the Google Health API
+	// (docs/capabilities/fitbit.md). Added on the owner's instruction,
+	// 2026-12-11.
+	// -----------------------------------------------------------------
+	// Deliberately NOT a member of the google group: health scopes must never
+	// ride along on sign-in's consent screen, group members may carry no
+	// consentType, and the watch's Google account is often a different one.
+	// It shares the group's OAuth client, so it keeps its own callback
+	// (/integrations/fitbit/callback, registered on that client).
+	fitbit: {
+		id: "fitbit",
+		label: "Fitbit",
+		authorizeUrl: env("GOOGLE_OAUTH_AUTHORIZE_URL", "https://accounts.google.com/o/oauth2/v2/auth"),
+		tokenUrl: env("GOOGLE_OAUTH_TOKEN_URL", "https://oauth2.googleapis.com/token"),
+		// Google revokes a person's whole grant to the OAuth client, not one
+		// token's scopes: revoking here would take Gmail and Calendar down with
+		// it. Disconnecting deletes our tokens; the capability file says where
+		// to withdraw Google's side.
+		revokeUrl: null,
+		scopes: [
+			"https://www.googleapis.com/auth/googlehealth.sleep.readonly",
+			"https://www.googleapis.com/auth/googlehealth.activity_and_fitness.readonly",
+			"https://www.googleapis.com/auth/googlehealth.health_metrics_and_measurements.readonly",
+		],
+		scopeSeparator: " ",
+		clientIdSecret: "GOOGLE_OAUTH_CLIENT_ID",
+		clientSecretSecret: "GOOGLE_OAUTH_CLIENT_SECRET",
+		pkce: true,
+		// No include_granted_scopes: this token should open health data only.
+		authorizeParams: { access_type: "offline", prompt: "consent" },
+		tokenAuth: "body",
+		consentType: "health_data",
+		rotatesRefreshToken: false,
+		apiBase: env("GOOGLE_HEALTH_API_BASE", "https://health.googleapis.com/v4"),
+		identify: null,
+		// No identity scope is asked, so there is no id_token. Inlined for the
+		// same cycle reason as Whoop's above.
+		identifyAsync: async (_tokens, { accessToken, apiBase }) => {
+			const response = await fetch(`${apiBase}/users/me/identity`, {
+				headers: { Authorization: `Bearer ${accessToken}`, Accept: "application/json" },
+				signal: AbortSignal.timeout(10000),
+			});
+			if (!response.ok) return null;
+			const data = await response.json();
+			return data?.healthUserId ? { externalAccountId: String(data.healthUserId), displayName: "Fitbit" } : null;
+		},
+	},
+
+	// -----------------------------------------------------------------
 	// Smartcar — the car's own odometer, fuel/charge, locks and location
 	// (docs/capabilities/smartcar.md). Added on the owner's instruction,
 	// 2026-10-20; moved to Smartcar's v3 platform 2026-10-23, because new

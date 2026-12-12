@@ -5,6 +5,7 @@ const consent = require('./consent');
 const oauth = require('./connectors/oauth');
 const calendar = require('./connectors/googleCalendar');
 const whoop = require('./connectors/whoop');
+const fitbit = require('./connectors/fitbit');
 const vesync = require('./connectors/vesync');
 const integration = require('./integration');
 const chores = require('./familyChores');
@@ -78,7 +79,7 @@ async function getDashboard(profileId, user) {
     if (health && !healthConsent) return section('consent_required');
     return read(fn);
   }
-  const [calendarData, recovery, sleep, strain, body, familyChores, jira, slack, emailTriageData, familyHealthData, groceries, tasks] = await Promise.all([
+  const [calendarData, recovery, sleep, strain, body, familyChores, jira, slack, emailTriageData, familyHealthData, groceries, tasks, fitbitData] = await Promise.all([
     provider('google_calendar', async () => {
       const result = await calendar.collectEvents(profileId, { days: 7, maxResults: 25 });
       const timeZone = calendar.displayTimeZone(result.calendars);
@@ -183,8 +184,11 @@ async function getDashboard(profileId, user) {
         appUrl: 'https://tasks.google.com/',
       };
     }),
+    // Fitbit / Pixel Watch. Its own section, not folded into recovery/sleep/
+    // strain: it has no scores, and the page must not draw a ring for one.
+    provider('fitbit', () => fitbit.summary(profileId, { days: 14 }), true),
   ]);
-  const result = { calendar: calendarData, recovery, sleep, strain, body, familyChores, jira, slack, emailTriage: emailTriageData, familyHealth: familyHealthData, groceries, tasks };
+  const result = { calendar: calendarData, recovery, sleep, strain, body, familyChores, jira, slack, emailTriage: emailTriageData, familyHealth: familyHealthData, groceries, tasks, fitbit: fitbitData };
   for (const [id, entry] of snapshots) if (Date.now() - entry.at >= CACHE_TTL_MS) snapshots.delete(id);
   if (snapshots.size >= 128) snapshots.delete(snapshots.keys().next().value);
   snapshots.set(profileId, { at: Date.now(), data: result });

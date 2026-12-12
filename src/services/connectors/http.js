@@ -23,6 +23,13 @@ const CACHEABLE_READS = {
 	gmail: /^\/users\/me\/(?:profile|messages(?:\/[^/]+)?)$/,
 	jira: /^\/(?:oauth\/token\/accessible-resources|ex\/jira\/[^/]+\/rest\/api\/3\/search\/jql)$/,
 	slack: /^\/(?:auth\.test|search\.messages)$/,
+	fitbit: /^\/users\/me\/dataTypes\/[a-z0-9-]+\/dataPoints:(?:reconcile|dailyRollUp)$/,
+};
+// POSTs that only read: Google Health takes a daily total's date range in a
+// body. Named exactly, because everything else that isn't a GET is a write and
+// fences the cache on both sides.
+const READ_POSTS = {
+	fitbit: /^\/users\/me\/dataTypes\/[a-z0-9-]+\/dataPoints:dailyRollUp$/,
 };
 const MINUTE = 60_000;
 // How long a cached read may stand, by how fast the source actually changes.
@@ -36,6 +43,9 @@ const CACHE_TTL_MS = {
 	jira: () => 2 * MINUTE,
 	slack: () => MINUTE,
 	gmail: () => 30_000,
+	// Steps and workouts build up all day; last night's numbers settle once the
+	// watch has synced, which can be any time in the morning.
+	fitbit: path => (/\/(?:steps|active-zone-minutes|exercise)\//.test(path) ? 15 * MINUTE : 60 * MINUTE),
 };
 const cacheTtl = (providerId, path) => CACHE_TTL_MS[providerId]?.(path) ?? 30_000;
 
@@ -278,11 +288,12 @@ async function providerRequest(
 	// change produces a new fingerprint; secrets never become database keys.
 	// Only successful JSON GETs are reusable. Slack's ok:false is an error
 	// despite HTTP 200, and must not be retained.
-	if (method === 'GET' && !body && CACHEABLE_READS[providerId]?.test(path)) {
+	const readPost = method === 'POST' && !!READ_POSTS[providerId]?.test(path);
+	if (((method === 'GET' && !body) || readPost) && CACHEABLE_READS[providerId]?.test(path)) {
 		const canonical = new URL(url);
 		canonical.searchParams.sort();
 		return readCache.read({ profileId, namespace,
-			key: [canonical.toString(), readCache.hash(token), actor, invalidateOnAuthFailure], ttlMs: cacheTtl(providerId, path) },
+			key: [canonical.toString(), readCache.hash(token), actor, invalidateOnAuthFailure, ...(readPost ? [body] : [])], ttlMs: cacheTtl(providerId, path) },
 		async () => {
 			const data = await load();
 			if (data === null || data?.ok === false) {
@@ -295,7 +306,7 @@ async function providerRequest(
 			throw err;
 		});
 	}
-	if (method === 'GET' || method === 'HEAD') return load();
+	if (method === 'GET' || method === 'HEAD' || readPost) return load();
 	// No write is coalesced or cached. Fence reads on both sides, including
 	// ambiguous network failures where a provider may have accepted the write.
 	await readCache.invalidate(profileId, namespace);

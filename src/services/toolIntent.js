@@ -75,6 +75,17 @@ const SOURCES = [
 			"slept, or how tired or rested they are?",
 	},
 	{
+		id: "fitbit",
+		provider: "fitbit",
+		line: "Let me check your Fitbit.",
+		question:
+			"Would answering this need the person's Fitbit data — their steps, how " +
+			"active they have been, workouts, HRV or resting heart rate?",
+		also:
+			"Is the person asking about their own sleep — how long or how well they " +
+			"slept, or how tired or rested they are?",
+	},
+	{
 		id: "heart_rate",
 		provider: null,
 		line: "Let me grab your heart rate.",

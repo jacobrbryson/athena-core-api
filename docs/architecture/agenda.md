@@ -186,8 +186,8 @@ A person in two tiers appears once, in the higher, with the second reason
 appended. No model is involved. Source preference is built into the tiers:
 health status and calendar outrank contacts, which outrank memories.
 
-No Fitbit connector exists in `core_api` today, so "family health" means the
-family health watch. If a family member's wearable is ever connected, it
+The Fitbit connector (`docs/capabilities/fitbit.md`) is each adult's own link,
+read only for them, so "family health" still means the family health watch. If a family member's wearable is ever connected, it
 enters tier 1 through the same row shape.
 
 **"How well I know your family"** is one line under the rows:

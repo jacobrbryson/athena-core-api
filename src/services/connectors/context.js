@@ -1,6 +1,7 @@
 const googleCalendar = require("./googleCalendar");
 const gmail = require("./gmail");
 const whoop = require("./whoop");
+const fitbit = require("./fitbit");
 const { isNotConnected } = require("./http");
 const oauth = require("./oauth");
 const { getProvider } = require("./registry");
@@ -27,11 +28,38 @@ const credentials = require("../credentials");
  * contents and a reason for not having them.
  */
 
-const CONNECTORS = [googleCalendar, gmail, require("./googleTasks"), whoop,require("./vesync"), require("./nest"), require("./smartcar"), require("./googleKeep"), require("./webull"), ...require('./work').connectors];
+const CONNECTORS = [googleCalendar, gmail, require("./googleTasks"), whoop, fitbit, require("./vesync"), require("./nest"), require("./smartcar"), require("./googleKeep"), require("./webull"), ...require('./work').connectors];
 
 /** Connectors whose keyword gate the message trips. */
 function relevantConnectors(message) {
 	return CONNECTORS.filter((c) => c.matches(message));
+}
+
+/** The worn devices, and the words that name each one outright. */
+const WEARABLES = [
+	{ connector: whoop, named: /\bwhoop\b/i },
+	{ connector: fitbit, named: fitbit.NAMED },
+];
+
+/**
+ * "How did I sleep?" is a question for whatever is on their wrist.
+ *
+ * The keyword gates can't know which that is, so once the links are read, a
+ * health question goes to every wearable this person has linked, and one they
+ * have never linked is dropped unless they named it — a Fitbit wearer asking
+ * about sleep must not be told WHOOP isn't connected. With none linked the
+ * gates' own answer stands.
+ */
+function forTheirWearable(relevant, statuses, message) {
+	const worn = WEARABLES.map((w) => w.connector);
+	if (!relevant.some((c) => worn.includes(c))) return relevant;
+	const linked = worn.filter((c) => statuses.has(c.PROVIDER));
+	if (!linked.length) return relevant;
+	const named = WEARABLES.filter((w) => w.named.test(message || "")).map((w) => w.connector);
+	return [
+		...relevant.filter((c) => !worn.includes(c) || linked.includes(c) || named.includes(c)),
+		...linked.filter((c) => !relevant.includes(c)),
+	];
 }
 
 /** Does this message plausibly need ANY connector? The cheap pre-check. */
@@ -261,13 +289,9 @@ async function buildContext(profileId, { message, days, audience, providers = []
 	// (services/toolIntent) picked; `daysByProvider` lets the guess narrow one
 	// connector's window ("tonight" → today's calendar) without shrinking the
 	// others' defaults; `fromByProvider` starts one later ("June next year").
-	const relevant = [
-		...new Set([
-			...relevantConnectors(message),
-			...CONNECTORS.filter((c) => providers.includes(c.PROVIDER)),
-		]),
-	];
-	if (!relevant.length) return null;
+	const gated = relevantConnectors(message);
+	const picked = CONNECTORS.filter((c) => providers.includes(c.PROVIDER));
+	if (!gated.length && !picked.length) return null;
 
 	let statuses;
 	try {
@@ -279,6 +303,7 @@ async function buildContext(profileId, { message, days, audience, providers = []
 		console.warn("[connectors] could not list links:", err.message);
 		return null;
 	}
+	const relevant = [...new Set([...forTheirWearable(gated, statuses, message), ...picked])];
 
 	const wanted = relevant.filter((c) => statuses.get(c.PROVIDER) === "active");
 	const stale = relevant.filter((c) => {
@@ -352,7 +377,7 @@ async function toolsFor(profileId, message) {
 	const relevant = relevantConnectors(message);
 	if (!relevant.length) return [];
 	const linked = await linkedProviders(profileId).catch(() => new Set());
-	return relevant
+	return forTheirWearable(relevant, linked, message)
 		.filter((c) => linked.has(c.PROVIDER))
 		.flatMap((c) => c.FUNCTION_DECLARATIONS);
 }

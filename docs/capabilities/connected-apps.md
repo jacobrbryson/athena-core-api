@@ -15,7 +15,7 @@ I can link to accounts you already have and read from them during our
 conversation — so "what's on tomorrow?" gets a real answer instead of a guess.
 Right now that's **Google** (Gmail, Calendar, Contacts and Tasks),
 **Google Nest** (thermostats), **Smartcar** (your car's odometer, fuel, locks
-and location), **Whoop**, **Jira** and **Slack**. Family Chores links differently (from the
+and location), **Whoop**, **Fitbit** (including Pixel Watch), **Jira** and **Slack**. Family Chores links differently (from the
 Family Chores side).
 
 Signing in with Google also asks, on one Google screen, for Gmail, Calendar,
@@ -44,7 +44,7 @@ button. Gmail, Calendar, Contacts and Tasks sit together on one **Google** card:
 approval entirely.
 
 Connecting sends you to that company's own sign-in page to approve it — I never
-see or ask for your password. Whoop is health data, so the first
+see or ask for your password. Whoop and Fitbit are health data, so the first
 time you'll be asked to agree to that separately before the sign-in opens.
 
 ## When it doesn't work
@@ -103,7 +103,7 @@ reach your calendar.
   as it does the GET callbacks; `access.test.js` pins that. Unset, each provider keeps
   `<PUBLIC_API_BASE_URL>/integrations/<provider>/callback` and the group
   returns through `/integrations/google_calendar/callback` (`callbackVia`).
-  Whoop, Jira and Slack always use their own GET callbacks. Prod value
+  Whoop, Fitbit, Jira and Slack always use their own GET callbacks. Prod value
   is `_OAUTH_GOOGLE_CALLBACK_URL` in `../../cloudbuild.yaml`; it must be an
   Authorized redirect URI on the Google OAuth client before it deploys.
 - Sign-in hand-off: `../../../companion/src/auth/AuthContext.tsx` starts the

@@ -59,6 +59,11 @@ const SOURCES = [
 		doc: '`{ "source": "whoop" }` — sleep, recovery, strain and workouts from WHOOP.',
 	},
 	{
+		id: "fitbit",
+		provider: "fitbit",
+		doc: '`{ "source": "fitbit" }` — sleep, steps, active zone minutes, resting heart rate, HRV and workouts from their Fitbit. No readiness or recovery score.',
+	},
+	{
 		id: "heart_rate",
 		heart: true,
 		doc: '`{ "source": "heart_rate" }` — their live heart rate from the band.',
@@ -292,6 +297,7 @@ async function fetch(profileId, needs, { audience, timeZone, onRead } = {}) {
 						};
 					case "email":
 					case "whoop":
+					case "fitbit":
 					case "groceries":
 						return {
 							block: await connectorContext.buildContext(profileId, {
