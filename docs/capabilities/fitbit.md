@@ -46,6 +46,10 @@ same one.
 - **It stopped after you disconnected Google.** Google treats everything you've
   given me from one account as a single approval, so "Disconnect all" on the
   Google card ends the Fitbit too if it's on that account. Reconnect it.
+- **It's connected but everything is blank.** Google has no data for the account
+  you picked. Usually it isn't the one your watch uses: check the account in
+  the Google Health app, then **Disconnect** here and connect that one. If it is
+  the right account, open the app and let the watch sync.
 - **"Account not linked."** The Google account you picked has no Fitbit or
   Google Health data. Open the Google Health app on your phone, check which
   account it uses, and connect that one.

@@ -141,6 +141,12 @@ describe("chat", () => {
 		expect(text).toMatch(/no recovery, readiness, strain or sleep score/);
 	});
 
+	it("explains an account Google has nothing for, which answers {} rather than an error", async () => {
+		global.fetch = jest.fn(async () => reply({}));
+		expect(await fitbit.summary(PROFILE)).toEqual({ days: [], sleep: [], workouts: [], unavailable: [] });
+		expect(await fitbit.buildContext(PROFILE)).toMatch(/connected, but Google has no data for that account/);
+	});
+
 	it("answers a sleep question from the Fitbit without mentioning an unlinked WHOOP", async () => {
 		const text = await context.buildContext(PROFILE, { message: "how did I sleep last night?" });
 		expect(text).toMatch(/^Fitbit —/);
@@ -177,6 +183,8 @@ describe("the link", () => {
 		// Revoking a Google token would end the person's Gmail and Calendar links too.
 		expect(p.revokeUrl).toBeNull();
 		expect(p.authorizeParams).not.toHaveProperty("include_granted_scopes");
+		// The watch's Google account is often not the one the browser is signed in to.
+		expect(p.authorizeParams.prompt).toBe("select_account consent");
 	});
 
 	it("identifies the account by Google's health user id", async () => {

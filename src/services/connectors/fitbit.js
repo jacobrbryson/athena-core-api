@@ -270,7 +270,12 @@ async function buildContext(profileId, { days = 7 } = {}) {
 	if (data.days.length) lines.push("Daily numbers, newest first (today's steps are so far):", ...data.days.map(formatDay));
 	if (data.sleep.length) lines.push("Sleep, newest first:", ...data.sleep.map(formatSleep));
 	if (data.workouts.length) lines.push("Workouts, newest first:", ...data.workouts.map(formatWorkout));
-	if (lines.length === 1 && !data.unavailable.length) return `Fitbit: no data recorded in the last ${days} days.`;
+	if (lines.length === 1 && !data.unavailable.length) {
+		return (
+			`Fitbit: connected, but Google has no data for that account in the last ${days} days. Either the watch hasn't synced, ` +
+			"or the Google account they connected isn't the one the watch uses (disconnect it in Connected apps and connect the right one)."
+		);
+	}
 	if (data.unavailable.length) {
 		lines.push(`Could not be read just now: ${data.unavailable.map((k) => LABELS[k]).join(", ")}. Say so if asked; don't guess.`);
 	}

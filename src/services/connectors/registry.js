@@ -425,7 +425,11 @@ const PROVIDERS = {
 		clientSecretSecret: "GOOGLE_OAUTH_CLIENT_SECRET",
 		pkce: true,
 		// No include_granted_scopes: this token should open health data only.
-		authorizeParams: { access_type: "offline", prompt: "consent" },
+		// select_account always shows Google's account chooser. Without it a
+		// browser signed in to one account links that one unasked, and an
+		// account with no watch answers every read with an empty 200
+		// (2026-12-11: linked, healthy, and blank).
+		authorizeParams: { access_type: "offline", prompt: "select_account consent" },
 		tokenAuth: "body",
 		consentType: "health_data",
 		rotatesRefreshToken: false,
