@@ -6,7 +6,7 @@ where: Health page → Training Program card (Week N of N) and Nutrition card (T
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
+triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, sodium, salt, fiber, fibre, sugar intake, caffeine, potassium, vitamins, micronutrients, search food, usda, servings, portions, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
 ---
 
 ## What I can do
@@ -30,7 +30,19 @@ allow "Log food" once so I can do it straight away. Something you've starred or
 logged lately takes the numbers you already have; anything else I look up when
 it's logged. It works in chat, in live conversation and hands-free.
 
-On the Health page you can log food four ways: tap a starred favorite or one of your recent foods
+I also keep sodium and fiber, and where a label or database has them sugar,
+saturated fat, potassium, caffeine, alcohol and common vitamins and minerals.
+You'll see sodium and fiber for the day and averaged over the month. A food
+whose amount nobody knows counts as unknown, never as zero, so I say how many
+of the day's foods a total covers.
+
+The Log Food window has a search bar: start typing and it finds your
+favorites, foods you've logged before, and the USDA's food database (everyday
+foods with portions like "1 egg", and branded products like Great Value
+lasagna). Tap one to set how many servings you had, or tap + to log one. The
+saved food stays at one serving, so three today doesn't change next time.
+
+On the Health page you can also log food these ways: tap a starred favorite or one of your recent foods
 to log it again, tell me
 in a few words what you ate ("Big Mac from McDonald's"), take a picture, or
 type it in. When you tell me, I look the food up on the web — a restaurant's
@@ -68,12 +80,14 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   **View all activities** at the bottom of the card opens the Workouts page —
   every Whoop workout I've kept.
 - **Food and water:** the Nutrition card → **Log food** opens the Log Food
-  window: **Favorites** and **Recent** tabs (Recent is the last 25 different
-  foods you logged that aren't starred, newest first; tap a row or its + to log
-  one serving again), then three tiles: **Tell Athena** (type what you ate,
+  window: a **search bar** (your foods, then USDA's; the last row asks me to look
+  it up instead), **Favorites** and **Recent** tabs (Recent is the last 25 different
+  foods you logged that aren't starred, newest first; + logs one serving, tapping
+  the name lets you set the servings first), then three tiles: **Tell Athena** (type what you ate,
   then Log it), **Take a picture** (the food or its
-  barcode) or **Manual entry** (name, serving, calories, macros, water, and a
-  "Save to favorites" box). "Today" opens the Today's Food sidebar on the
+  barcode) or **Manual entry** (name, serving, how many servings, calories, macros, sodium, fiber, water,
+  **More nutrients**, and a "Save to favorites" box; the numbers are for one
+  serving, as on a label). "Today" opens the Today's Food sidebar on the
   right (full screen on a phone): the day with arrows, a rings card with
   calories, protein, carbs and fat against your targets, **Add Food**, then
   what's logged: the star adds or removes a favorite, the pencil corrects an
@@ -89,7 +103,11 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   starts a new one; "Logged lately" stars a food), **Meals** (everything logged,
   by day; tap one to open that day), **Targets**, and **Reports** (averages, a
   day-by-day table, what you log most). The time range is under the title.
-- **Targets:** the Nutrition page → **Targets** tab for the daily ones.
+- **Sodium and fiber:** under the rings in Today's Food, in Today's Intake and
+  **This Month** on the Nutrition page's Overview, and in **Reports** (averages
+  and day by day; a + after a number means some foods that day had no figure).
+- **Targets:** the Nutrition page → **Targets** tab for the daily ones, including
+  a sodium limit and a fiber goal.
 - **Body targets:** the Progress card → **Edit targets** (top right) sets a
   goal and a "starting from" for weight (lb), body fat (%) and lean mass (lb).
   A blank start means today's reading. Each shows now, the goal, a progress
@@ -117,6 +135,13 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   low day.
 - **"You already have a favorite with that name"** — edit that one, or use
   another name.
+- **"USDA search isn't set up on this server yet"** — the owner needs to add the
+  USDA key. Your own foods still come up, and Tell Athena still works.
+- **"USDA's foods couldn't be searched just now"** — their service didn't
+  answer; try again shortly or use Tell Athena.
+- **Sodium says "Not enough labels yet"** — the average only counts days where at
+  least three quarters of the foods have a number. Foods logged before December
+  2026 mostly don't; edit one to add it.
 - **The rings look empty** — I only count what you log. Nothing is read from a
   food app.
 - **"Couldn't make out a food or a barcode"** — retake it closer and in better
@@ -142,8 +167,13 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   looked up for a barcode (Open Food Facts) and for what you tell me (a web
   search); when the search finds nothing I estimate typical values and say so.
   A plate is my estimate from the photo, not a weighed measurement.
-- A barcode logs exactly one serving as the package defines it; change the
-  numbers if you ate more.
+- A barcode logs exactly one serving as the package defines it; edit the entry
+  and change Servings if you ate more. By talking I log one serving too; set
+  more in the app.
+- Sodium, fiber and the rest from a photo or a description are estimates, and
+  are left unknown when I can't tell. Vitamins and minerals come only from a
+  barcode or the USDA, and aren't shown on a screen yet.
+- A USDA search sends the words you type to the USDA, never who you are.
 - The photo isn't kept — only the entry it produced.
 - A program has no sets, reps or weights yet — sessions carry exercise names
   only. WHOOP doesn't record them either.
@@ -168,9 +198,10 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Frontend: `../../../companion/src/components/HealthPage.tsx` (+ `health.css`), `../../../companion/src/api/healthPlan.ts`; `Dashboard.tsx` HealthPage passes WHOOP/scale data through `SectionPage`'s `hero`. Home tile: `NutritionStat` in `DashboardHome.tsx` (+ `home.css`), fed by `useHomeExtras`' plan read; opens `TodayFoodLog` exported from `HealthPage.tsx`
 - Food by camera: `src/services/foodScan.js` — barcode read on the phone (`BarcodeDetector`, EAN/UPC) or by the "vision" task from the photo, check digit validated, looked up at `world.openfoodfacts.org/api/v2/product/:code`; otherwise the vision task estimates the plate. Values clamped to the entry bounds; the photo is never stored. `POST /dashboard/health/nutrition/scan` (8 MB body, listed in `server.js`)
 - Tell Athena: `foodScan.describe` — `llm.search` (Google-grounded, frontier, 12 s cap; a failure falls back to an estimate) for the published nutrition, then the "json" task reads one entry's macros out of it; clamped like a scan, `source: "described"` (no migration: `source` is VARCHAR(16)). `POST /dashboard/health/nutrition/describe` (2 KB body, `{ text, eaten_on, today }`). Adults only via `requireAdultActor`.
+- Nutrients, servings and search (2026-12-12): migration `0136_nutrients` (must be applied before deploy: every entry read names the new columns) adds `fiber_g … alcohol_g`, `micros` JSON to `nutrition_entry` and `nutrition_favorite`, `nutrition_entry.portions`, and targets. Field list, units, Open Food Facts and USDA mapping: `src/services/nutrients.js`. NULL is unknown; `nutrients.sums` reports `{ total, known, foods }`. An entry's numbers are for everything eaten and `portions` says how many servings; favorites, recents and search results are always one serving. An edit that omits a nutrient keeps it (older APKs don't send them), and a repeat of the same food inherits them (`withKnownNutrients`). Search: `src/services/foodSearch.js`, `GET /dashboard/health/foods/search?q=`, secret `USDA_FDC_API_KEY` (free, api.data.gov; read at call time), 24 h in-memory cache. Averages need 75% of a day's foods known (`nutrientAverage` in `nutritionMath.ts`).
 - Favorites + corrections (migration `0074_nutrition_favorites`: `nutrition_favorite`, `nutrition_entry.source/serving/barcode`): `GET /dashboard/health/nutrition?date=&today=` (a past day's log), `PATCH /dashboard/health/nutrition/:uuid`, `POST /dashboard/health/favorites`, `DELETE /dashboard/health/favorites/:uuid`, `POST /dashboard/health/favorites/:uuid/log`. The nutrition payload also carries `recent` (`healthPlan.recentFoods`: last 25 distinct labels, case-insensitive, not starred, from the newest 400 entries); logging one is a plain `POST /dashboard/health/nutrition` with source `manual`. An entry is starred when a favorite has its label; correcting a starred entry updates the favorite.
 - Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
 - Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.
 - Body targets (2026-12-04): migrations `0132_body_targets` (`target_body_fat_percent`, `target_lean_mass_kg`) and `0133_body_target_starts` (`target_weight_kg`, `start_weight_kg`, `start_body_fat_percent`, `start_lean_mass_kg`; carries the old range's high end over as the goal, leaves `target_weight_low/high_kg` unread). `saveTargets` now writes only the fields sent (the daily form and `BodyTargetsEditor` each save their own); `targets()` reads `SELECT *` so the page still loads before the migration. UI: `BodyTargetsEditor`, `towardGoal`, `GoalRow` in `HealthPage.tsx`.
-- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodLog.test.js`
+- Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodSearch.test.js`, `src/services/foodLog.test.js`
 - Notes: "done" from WHOOP is computed on read from `athena_workout` (via `workoutHistory.list`), never stored, so a deleted workout can't leave a stale tick. The client sends its local date (`today=`) because the server can't know the person's day. Hero image: `companion/public/assets/heart.png`.

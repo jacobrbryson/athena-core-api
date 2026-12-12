@@ -1,5 +1,6 @@
 const llm = require("./llm");
 const healthPlan = require("./healthPlan");
+const nutrients = require("./nutrients");
 
 /**
  * Log food from a camera: a barcode or a plate.
@@ -76,10 +77,14 @@ async function lookupBarcode(code) {
 		serving: (hasServing ? p.serving_size || (grams > 0 ? `${grams} g` : "1 serving") : "100 g").slice(0, 60),
 		calories: clamp("calories", food.calories) == null ? null : Math.round(clamp("calories", food.calories)),
 		protein_g: clamp("protein_g", food.protein_g), carbs_g: clamp("carbs_g", food.carbs_g), fat_g: clamp("fat_g", food.fat_g),
+		...nutrients.fromOpenFoodFacts(per),
 	};
 }
 
 const MACROS = ["calories", "protein_g", "carbs_g", "fat_g"];
+/** Required too, for the same reason; -1 is how a model says it can't tell, and is stored as unknown. */
+const NUTRIENT_PROPERTIES = Object.fromEntries(nutrients.FIELDS.map((f) => [f, { type: "number" }]));
+const NUTRIENT_RULE = `${nutrients.FIELDS.join(", ")}: the same for fiber, sugar, saturated fat, sodium, potassium, caffeine and alcohol. Use 0 only when there is none; use -1 when you can't tell;`;
 
 /**
  * Every field is required: under a response schema Gemini treats an
@@ -96,10 +101,11 @@ const SCAN_SCHEMA = {
 		protein_g: { type: "number" },
 		carbs_g: { type: "number" },
 		fat_g: { type: "number" },
+		...NUTRIENT_PROPERTIES,
 		serving: { type: "string" },
 		note: { type: "string" },
 	},
-	required: ["kind", "barcode", "label", ...MACROS, "serving"],
+	required: ["kind", "barcode", "label", ...MACROS, ...nutrients.FIELDS, "serving"],
 };
 
 /** A food reply must carry at least one number; one without is a miss, not a food. */
@@ -117,6 +123,7 @@ async function readPhoto({ imageBase64, mimeType, hint }) {
 - Otherwise, if there is food or drink, return kind "food" with:
   label: a short name (2-6 words), e.g. "Chicken rice bowl";
   calories, protein_g, carbs_g, fat_g: numbers, your best estimate for the whole portion shown — always give all four. If a nutrition facts label is visible, use its per-serving numbers instead and say so in note;
+  ${NUTRIENT_RULE}
   serving: the portion you see, short, e.g. "1 bowl (~450 g)";
   note: one short sentence on what you assumed.
 - If there is no food, drink or barcode, return kind "none".
@@ -168,6 +175,7 @@ async function scan(profileId, body = {}) {
 		serving: typeof read.serving === "string" ? read.serving.slice(0, 60) : null,
 		calories: clamp("calories", read.calories) == null ? null : Math.round(clamp("calories", read.calories)),
 		protein_g: clamp("protein_g", read.protein_g), carbs_g: clamp("carbs_g", read.carbs_g), fat_g: clamp("fat_g", read.fat_g),
+		...nutrients.clamped(read),
 		barcode: code,
 	};
 	if (["calories", "protein_g", "carbs_g", "fat_g"].every((f) => food[f] == null)) throw badRequest("Athena couldn't estimate that one. Enter it by hand.", 422);
@@ -191,10 +199,11 @@ const DESCRIBE_SCHEMA = {
 		protein_g: { type: "number" },
 		carbs_g: { type: "number" },
 		fat_g: { type: "number" },
+		...NUTRIENT_PROPERTIES,
 		serving: { type: "string" },
 		note: { type: "string" },
 	},
-	required: ["kind", "label", ...MACROS, "serving"],
+	required: ["kind", "label", ...MACROS, ...nutrients.FIELDS, "serving"],
 };
 
 function checkDescribed(d) {
@@ -207,7 +216,7 @@ async function searchNutrition(text) {
 	let timer;
 	try {
 		const out = await Promise.race([
-			llm.search(`Nutrition facts for one serving of: ${text}. Give calories, protein, carbohydrates and fat in grams, the serving size, and whose figures they are (the restaurant or brand's own published nutrition if it exists).`, { audience: "adult" }),
+			llm.search(`Nutrition facts for one serving of: ${text}. Give calories; protein, carbohydrates, fat, saturated fat, fiber and sugar in grams; sodium, potassium and caffeine in milligrams; the serving size; and whose figures they are (the restaurant or brand's own published nutrition if it exists).`, { audience: "adult" }),
 			new Promise((_, reject) => { timer = setTimeout(() => reject(new Error("timed out")), SEARCH_TIMEOUT_MS); }),
 		]);
 		return out?.text ? String(out.text).slice(0, 4000) : null;
@@ -240,6 +249,7 @@ Use those published figures where they match what was eaten; scale them if the p
 If it names food or drink, return kind "food" with:
   label: a short name (2-6 words), with the restaurant or brand when given, e.g. "McDonald's Big Mac";
   calories, protein_g, carbs_g, fat_g: numbers for the whole amount eaten — always give all four, estimating from typical values if nothing published matches;
+  ${NUTRIENT_RULE}
   serving: the amount eaten, short, e.g. "1 sandwich (219 g)";
   note: one short sentence on where the numbers came from (e.g. "McDonald's published nutrition") or what you assumed.
 If it isn't food or drink, return kind "none" (with 0 for the numbers and "" for the text).
@@ -257,6 +267,7 @@ Return ONLY JSON matching: ${JSON.stringify(DESCRIBE_SCHEMA)}`;
 		serving: typeof read.serving === "string" ? read.serving.slice(0, 60) : null,
 		calories: clamp("calories", read.calories) == null ? null : Math.round(clamp("calories", read.calories)),
 		protein_g: clamp("protein_g", read.protein_g), carbs_g: clamp("carbs_g", read.carbs_g), fat_g: clamp("fat_g", read.fat_g),
+		...nutrients.clamped(read),
 	};
 	if (["calories", "protein_g", "carbs_g", "fat_g"].every((f) => food[f] == null)) throw badRequest("Athena couldn't find numbers for that one. Enter it by hand.", 422);
 	const entry = await healthPlan.addEntry(profileId, { ...food, eaten_on: body.eaten_on, source: "described" });

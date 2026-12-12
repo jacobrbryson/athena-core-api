@@ -1,6 +1,7 @@
 const { randomUUID: uuidv4 } = require("crypto");
 const pool = require("../helpers/db");
 const workoutHistory = require("./workoutHistory");
+const nutrients = require("./nutrients");
 
 /**
  * Training programs and nutrition — the Health page's plan (migration 0073).
@@ -35,6 +36,13 @@ const TARGETS = {
 	carbs_g: [0, 1200],
 	fat_g: [0, 400],
 	water_oz: [8, 400],
+	// Sodium, sugar, saturated fat and caffeine are limits; fiber and potassium are goals.
+	fiber_g: [5, 150],
+	sugar_g: [0, 500],
+	sat_fat_g: [0, 200],
+	sodium_mg: [500, 10000],
+	potassium_mg: [500, 10000],
+	caffeine_mg: [0, 1000],
 	sleep_hours: [4, 12],
 	// Body goals (owner, 2026-12-04), shown as progress on the Health page:
 	// each a goal and where it started from, so progress has a direction. The
@@ -55,8 +63,8 @@ const ENTRY = {
 	fat_g: [0, 400],
 	water_oz: [0, 200],
 };
-/** Where an entry came from: typed, estimated from a photo, a barcode lookup, a starred favorite. */
-const SOURCES = new Set(["manual", "photo", "barcode", "favorite", "described"]);
+/** Where an entry came from: typed, estimated from a photo, a barcode lookup, a starred favorite, told to Athena, picked from USDA's database. */
+const SOURCES = new Set(["manual", "photo", "barcode", "favorite", "described", "usda"]);
 
 function badRequest(message) {
 	return Object.assign(new Error(message), { status: 400 });
@@ -275,8 +283,9 @@ async function saveTargets(profileId, body = {}) {
 
 function entryOf(row) {
 	return {
-		uuid: row.uuid, eaten_on: ymd(row.eaten_on), label: row.label,
+		uuid: row.uuid, eaten_on: ymd(row.eaten_on), label: row.label, portions: num(row.portions) || 1,
 		calories: num(row.calories), protein_g: num(row.protein_g), carbs_g: num(row.carbs_g), fat_g: num(row.fat_g), water_oz: num(row.water_oz),
+		...nutrients.fromRow(row),
 		source: row.source || "manual", serving: row.serving || null, barcode: row.barcode || null,
 		created_at: row.created_at instanceof Date ? row.created_at.toISOString() : row.created_at,
 	};
@@ -286,15 +295,32 @@ function favoriteOf(row) {
 	return {
 		uuid: row.uuid, label: row.label,
 		calories: num(row.calories), protein_g: num(row.protein_g), carbs_g: num(row.carbs_g), fat_g: num(row.fat_g), water_oz: num(row.water_oz),
+		...nutrients.fromRow(row),
 		serving: row.serving || null, barcode: row.barcode || null,
 	};
 }
+/** The same food with its numbers times `k`. */
+function timesFood(food, k) {
+	if (k === 1) return food;
+	const times = (v) => (v === null || v === undefined ? null : Math.round(Number(v) * k * 10) / 10);
+	return { ...food, ...Object.fromEntries(TOTAL_FIELDS.map((f) => [f, f === "calories" && food[f] != null ? Math.round(food[f] * k) : times(food[f])])), ...nutrients.scaled(food, k) };
+}
+/** A logged row as the single serving it came from: what a repeat or a star starts with. */
+const servingOf = (row) => timesFood(favoriteOf(row), 1 / (num(row.portions) || 1));
+/** How many servings a request says it is; one when it doesn't. */
+function portionsOf(body) {
+	if (body.portions === null || body.portions === undefined || body.portions === "") return 1;
+	const n = Number(body.portions);
+	if (!Number.isFinite(n) || n < 0.1 || n > 100) throw badRequest("Servings must be between 0.1 and 100.");
+	return Math.round(n * 100) / 100;
+}
+const SET_NUTRIENTS = nutrients.COLUMNS.map((c) => `${c} = ?`).join(", ");
 const sameFood = (a, b) => String(a).trim().toLowerCase() === String(b).trim().toLowerCase();
 
 /** The person's starred foods, alphabetical. */
 async function favorites(profileId) {
 	const [rows] = await pool.query(
-		`SELECT uuid, label, calories, protein_g, carbs_g, fat_g, water_oz, serving, barcode FROM nutrition_favorite WHERE profile_id = ? ORDER BY label LIMIT 200`,
+		`SELECT uuid, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, serving, barcode FROM nutrition_favorite WHERE profile_id = ? ORDER BY label LIMIT 200`,
 		[profileId],
 	);
 	return rows.map(favoriteOf);
@@ -303,12 +329,13 @@ async function favorites(profileId) {
 const RECENT_LIMIT = 25;
 /**
  * The person's last 25 distinct foods (by name, any case), newest first, that
- * aren't starred — the Log food menu's Recent tab. Shaped like a favorite;
+ * aren't starred — the Log food menu's Recent tab. Shaped like a favorite, one
+ * serving each however many were eaten;
  * the uuid is the latest entry's. Logging one is an ordinary addEntry.
  */
 async function recentFoods(profileId, starred = []) {
 	const [rows] = await pool.query(
-		`SELECT uuid, label, calories, protein_g, carbs_g, fat_g, water_oz, serving, barcode FROM nutrition_entry
+		`SELECT uuid, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, serving, barcode FROM nutrition_entry
 		 WHERE profile_id = ? AND deleted_at IS NULL ORDER BY eaten_on DESC, id DESC LIMIT 400`,
 		[profileId],
 	);
@@ -318,43 +345,86 @@ async function recentFoods(profileId, starred = []) {
 		const key = String(row.label).trim().toLowerCase();
 		if (seen.has(key)) continue;
 		seen.add(key);
-		out.push(favoriteOf(row));
+		out.push(servingOf(row));
 		if (out.length >= RECENT_LIMIT) break;
 	}
 	return out;
 }
 
+/** Foods they've logged whose name has every word of `q`, newest first and distinct by name. */
+async function searchLogged(profileId, q, limit = 8) {
+	const words = String(q || "").trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+	if (!words.length) return [];
+	const [rows] = await pool.query(
+		`SELECT uuid, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, serving, barcode FROM nutrition_entry
+		 WHERE profile_id = ? AND deleted_at IS NULL${" AND label LIKE ?".repeat(words.length)} ORDER BY eaten_on DESC, id DESC LIMIT 200`,
+		[profileId, ...words.map((w) => `%${w.replace(/[\\%_]/g, "\\$&")}%`)],
+	);
+	const seen = new Set();
+	return rows.filter((r) => {
+		const key = String(r.label).trim().toLowerCase();
+		return seen.has(key) ? false : seen.add(key);
+	}).slice(0, limit).map(servingOf);
+}
+
 /** The label, numbers and serving of a food, validated: what an entry and a favorite share. */
 function foodOf(body) {
 	const values = bounded(body, ENTRY);
-	if (TOTAL_FIELDS.every((f) => values[f] === null)) throw badRequest("Enter calories, a macro, or water.");
-	const label = text(body.label, 120) || (values.water_oz !== null && TOTAL_FIELDS.every((f) => f === "water_oz" || values[f] === null) ? "Water" : null);
+	const more = nutrients.fromBody(body);
+	if (TOTAL_FIELDS.every((f) => values[f] === null) && !nutrients.known(more)) throw badRequest("Enter calories, a macro, or water.");
+	const label = text(body.label, 120) || (values.water_oz !== null && !nutrients.known(more) && TOTAL_FIELDS.every((f) => f === "water_oz" || values[f] === null) ? "Water" : null);
 	if (!label) throw badRequest("Say what it was.");
 	const barcode = typeof body.barcode === "string" && /^\d{8,14}$/.test(body.barcode) ? body.barcode : null;
-	return { label, ...values, serving: text(body.serving, 60), barcode };
+	return { label, ...values, ...more, serving: text(body.serving, 60), barcode };
 }
 
-/** Star a food. Saved by label, so starring it again updates the numbers. */
+/**
+ * A food sent without nutrients (a repeat, a star, or an app that doesn't know
+ * them) takes the ones already kept for the same food: same name, same
+ * calories a serving. Anything else stays unknown. A failed look never stops the write.
+ */
+async function withKnownNutrients(profileId, food, portions = 1) {
+	if (food.calories === null || nutrients.known(food)) return food;
+	const some = nutrients.COLUMNS.map((c) => `${c} IS NOT NULL`).join(" OR ");
+	try {
+		for (const [servings, from] of [["1", "nutrition_favorite WHERE"], ["COALESCE(portions, 1)", "nutrition_entry WHERE deleted_at IS NULL AND"]]) {
+			const [rows] = await pool.query(
+				`SELECT ${nutrients.SQL}, ${servings} AS portions FROM ${from} profile_id = ? AND label = ? AND calories / ${servings} > ? AND calories / ${servings} < ? AND (${some}) ORDER BY id DESC LIMIT 1`,
+				[profileId, food.label, food.calories / portions - 1, food.calories / portions + 1],
+			);
+			if (rows.length) return { ...food, ...nutrients.scaled(nutrients.fromRow(rows[0]), portions / (num(rows[0].portions) || 1)) };
+		}
+	} catch (err) {
+		console.warn("[healthPlan] known nutrients:", err.message);
+	}
+	return food;
+}
+
+/**
+ * Star a food, as one serving: numbers sent for several (`portions`) are
+ * divided first. Saved by label, so starring it again updates the numbers.
+ */
 async function saveFavorite(profileId, body = {}) {
-	const food = foodOf(body);
+	const food = await withKnownNutrients(profileId, timesFood(foodOf(body), 1 / portionsOf(body)));
 	await pool.query(
-		`INSERT INTO nutrition_favorite (uuid, profile_id, label, calories, protein_g, carbs_g, fat_g, water_oz, serving, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+		`INSERT INTO nutrition_favorite (uuid, profile_id, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, serving, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ${nutrients.COLUMNS.map(() => "?").join(", ")}, ?, ?)
 		 ON DUPLICATE KEY UPDATE calories = VALUES(calories), protein_g = VALUES(protein_g), carbs_g = VALUES(carbs_g), fat_g = VALUES(fat_g),
-		 water_oz = VALUES(water_oz), serving = VALUES(serving), barcode = VALUES(barcode)`,
-		[uuidv4(), profileId, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, food.serving, food.barcode],
+		 water_oz = VALUES(water_oz), ${nutrients.COLUMNS.map((c) => `${c} = VALUES(${c})`).join(", ")}, serving = VALUES(serving), barcode = VALUES(barcode)`,
+		[uuidv4(), profileId, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), food.serving, food.barcode],
 	);
 	return (await favorites(profileId)).find((f) => sameFood(f.label, food.label)) || null;
 }
 
 /** Edit a starred food. False when it isn't theirs; its barcode stays with it. */
 async function updateFavorite(profileId, uuid, body = {}) {
-	const [rows] = await pool.query(`SELECT id, barcode FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
+	const [rows] = await pool.query(`SELECT id, barcode, ${nutrients.SQL} FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
 	if (!rows.length) return false;
-	const food = foodOf({ ...body, barcode: rows[0].barcode });
+	// Nutrients the edit doesn't mention stay as they were.
+	const food = foodOf({ ...nutrients.fromRow(rows[0]), ...body, barcode: rows[0].barcode });
 	try {
 		await pool.query(
-			`UPDATE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, serving = ? WHERE id = ? AND profile_id = ?`,
-			[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, food.serving, rows[0].id, profileId],
+			`UPDATE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, ${SET_NUTRIENTS}, serving = ? WHERE id = ? AND profile_id = ?`,
+			[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), food.serving, rows[0].id, profileId],
 		);
 	} catch (err) {
 		if (err.code === "ER_DUP_ENTRY") throw badRequest("You already have a favorite with that name.");
@@ -375,11 +445,12 @@ async function removeFavorite(profileId, uuid) {
 	return result.affectedRows > 0;
 }
 
-/** Log one serving of a starred food. Null when it isn't theirs. */
-async function logFavorite(profileId, uuid, { eaten_on } = {}) {
+/** Log a starred food, one serving unless told how many. Null when it isn't theirs. */
+async function logFavorite(profileId, uuid, { eaten_on, portions } = {}) {
 	const fav = (await favorites(profileId)).find((f) => f.uuid === String(uuid || ""));
 	if (!fav) return null;
-	return addEntry(profileId, { ...fav, eaten_on, source: "favorite" });
+	const n = portionsOf({ portions });
+	return addEntry(profileId, { ...timesFood(fav, n), portions: n, eaten_on, source: "favorite" });
 }
 
 const TOTAL_FIELDS = ["calories", "protein_g", "carbs_g", "fat_g", "water_oz"];
@@ -395,7 +466,7 @@ async function nutrition(profileId, { today } = {}) {
 	const day = dayOr(today);
 	const from = addDays(day, -6);
 	const [rows] = await pool.query(
-		`SELECT uuid, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, source, serving, barcode, created_at FROM nutrition_entry
+		`SELECT uuid, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, source, serving, barcode, created_at FROM nutrition_entry
 		 WHERE profile_id = ? AND deleted_at IS NULL AND eaten_on BETWEEN ? AND ? ORDER BY eaten_on, id`,
 		[profileId, from, day],
 	);
@@ -406,10 +477,10 @@ async function nutrition(profileId, { today } = {}) {
 	const days = Array.from({ length: 7 }, (_, i) => {
 		const date = addDays(from, i);
 		const those = entries.filter((e) => e.eaten_on === date);
-		return { date, logged: those.length > 0, totals: totalsOf(those) };
+		return { date, logged: those.length > 0, totals: totalsOf(those), nutrients: nutrients.sums(those, isFood) };
 	});
 	const recent = await recentFoods(profileId, starred);
-	return { date: day, entries: todays, totals: totalsOf(todays), days, favorites: starred, recent };
+	return { date: day, entries: todays, totals: totalsOf(todays), nutrients: nutrients.sums(todays, isFood), days, favorites: starred, recent };
 }
 
 const HISTORY_MAX_DAYS = 92;
@@ -442,7 +513,7 @@ async function history(profileId, { today, days = HISTORY_MAX_DAYS } = {}) {
 		nutrition(profileId, { today: day }),
 		targets(profileId),
 		pool.query(
-			`SELECT uuid, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, source, serving, barcode, created_at FROM nutrition_entry
+			`SELECT uuid, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, source, serving, barcode, created_at FROM nutrition_entry
 			 WHERE profile_id = ? AND deleted_at IS NULL AND eaten_on BETWEEN ? AND ? ORDER BY eaten_on, id`,
 			[profileId, from, day],
 		),
@@ -462,7 +533,7 @@ async function history(profileId, { today, days = HISTORY_MAX_DAYS } = {}) {
 		days: Array.from({ length: span + 1 }, (_, i) => {
 			const date = addDays(from, i);
 			const those = byDay.get(date) || [];
-			return { date, logged: those.some(isFood), totals: totalsOf(those) };
+			return { date, logged: those.some(isFood), totals: totalsOf(those), nutrients: nutrients.sums(those, isFood) };
 		}),
 		entries: entries.reverse(),
 		streak: streakOf(dates.map((r) => ymd(r.eaten_on)), day),
@@ -472,19 +543,22 @@ async function history(profileId, { today, days = HISTORY_MAX_DAYS } = {}) {
 /**
  * Log a food. `source` says how it arrived (manual, photo, barcode, favorite, described);
  * `favorite: true` also stars it, which is the manual form's checkbox.
+ * The numbers are for everything eaten; `portions` says how many servings that was.
  */
 async function addEntry(profileId, body = {}) {
 	const eatenOn = dayOr(body.eaten_on);
 	if (Date.parse(eatenOn) > Date.now() + 2 * DAY_MS) throw badRequest("That date is in the future.");
-	const food = foodOf(body);
 	const source = SOURCES.has(body.source) ? body.source : "manual";
+	const portions = portionsOf(body);
+	const typed = foodOf(body);
+	const food = source === "manual" || source === "favorite" ? await withKnownNutrients(profileId, typed, portions) : typed;
 	const uuid = uuidv4();
 	await pool.query(
-		`INSERT INTO nutrition_entry (uuid, profile_id, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, source, serving, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		[uuid, profileId, eatenOn, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, source, food.serving, food.barcode],
+		`INSERT INTO nutrition_entry (uuid, profile_id, eaten_on, label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, source, serving, barcode) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ${nutrients.COLUMNS.map(() => "?").join(", ")}, ?, ?, ?, ?)`,
+		[uuid, profileId, eatenOn, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), portions, source, food.serving, food.barcode],
 	);
-	if (body.favorite === true) await saveFavorite(profileId, food);
-	return { uuid, eaten_on: eatenOn, source, ...food };
+	if (body.favorite === true) await saveFavorite(profileId, { ...food, portions });
+	return { uuid, eaten_on: eatenOn, source, portions, ...food };
 }
 
 /**
@@ -493,19 +567,24 @@ async function addEntry(profileId, body = {}) {
  * False when it isn't theirs.
  */
 async function updateEntry(profileId, uuid, body = {}) {
-	const [rows] = await pool.query(`SELECT id, label, barcode FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`, [String(uuid || ""), profileId]);
+	const [rows] = await pool.query(`SELECT id, label, barcode, portions, ${nutrients.SQL} FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`, [String(uuid || ""), profileId]);
 	if (!rows.length) return false;
-	const food = foodOf({ ...body, barcode: rows[0].barcode });
+	// Nutrients the edit doesn't mention stay as they were.
+	// Changing only the servings takes them along.
+	const portions = portionsOf({ portions: body.portions ?? rows[0].portions });
+	const kept = nutrients.scaled(nutrients.fromRow(rows[0]), portions / (num(rows[0].portions) || 1));
+	const food = foodOf({ ...kept, ...body, barcode: rows[0].barcode });
 	await pool.query(
-		`UPDATE nutrition_entry SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, serving = ? WHERE id = ?`,
-		[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, food.serving, rows[0].id],
+		`UPDATE nutrition_entry SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, ${SET_NUTRIENTS}, portions = ?, serving = ? WHERE id = ?`,
+		[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), portions, food.serving, rows[0].id],
 	);
 	const fav = (await favorites(profileId)).find((f) => sameFood(f.label, rows[0].label));
 	if (fav) {
+		const one = timesFood(food, 1 / portions);
 		// IGNORE: renaming onto another favorite's name keeps both as they were.
 		await pool.query(
-			`UPDATE IGNORE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, serving = ? WHERE uuid = ? AND profile_id = ?`,
-			[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, food.serving, fav.uuid, profileId],
+			`UPDATE IGNORE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, ${SET_NUTRIENTS}, serving = ? WHERE uuid = ? AND profile_id = ?`,
+			[one.label, one.calories, one.protein_g, one.carbs_g, one.fat_g, one.water_oz, ...nutrients.params(one), one.serving, fav.uuid, profileId],
 		);
 	}
 	return true;
@@ -537,7 +616,7 @@ async function overview(profileId, { today } = {}) {
 // Chat grounding
 // ---------------------------------------------------------------------------
 
-const KEYWORDS = /\b(workout|work out|training|program|gym|lift|lifting|leg day|upper|lower body|run today|tomorrow'?s (session|workout)|what am i doing|protein|calories|macros?|carbs|fat grams|nutrition|eat(en|ing)?|ate|food|meal|hydrat|water|diet|hypertrophy|target weight)\b/i;
+const KEYWORDS = /\b(workout|work out|training|program|gym|lift|lifting|leg day|upper|lower body|run today|tomorrow'?s (session|workout)|what am i doing|protein|calories|macros?|carbs|fat grams|nutrition|eat(en|ing)?|ate|food|meal|hydrat|water|diet|sodium|salt|fib(?:er|re)|sugar|caffeine|potassium|hypertrophy|target weight)\b/i;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function matches(message) {
@@ -564,7 +643,13 @@ async function buildContext(profileId, { message, audience, force = false, today
 		const t = food?.totals || {};
 		const of = (v, target, unit) => `${Math.round(v || 0)}${target ? ` / ${target}` : ""} ${unit}`;
 		lines.push(`Food logged today (${food?.date}, by the person — Athena can't see meals they didn't log): ${of(t.calories, tgt?.calories, "kcal")}, protein ${of(t.protein_g, tgt?.protein_g, "g")}, carbs ${of(t.carbs_g, tgt?.carbs_g, "g")}, fat ${of(t.fat_g, tgt?.fat_g, "g")}, water ${of(t.water_oz, tgt?.water_oz, "oz")}.`);
-		for (const e of (food?.entries || []).slice(-12)) lines.push(`- ${e.label}${e.calories != null ? `, ${e.calories} kcal` : ""}${e.protein_g != null ? `, ${e.protein_g} g protein` : ""}${e.water_oz != null ? `, ${e.water_oz} oz water` : ""}`);
+		const more = Object.entries(food?.nutrients || {}).map(([key, n]) => {
+			const unit = key.split("_").at(-1);
+			const name = key.slice(0, -unit.length - 1).replace(/_/g, " ").replace("sat fat", "saturated fat");
+			return `${name} ${n.total}${tgt?.[key] ? ` / ${tgt[key]}` : ""} ${unit}${n.known < n.foods ? ` (known for ${n.known} of ${n.foods} foods, so the real total is higher)` : ""}`;
+		});
+		if (more.length) lines.push(`Other nutrients today: ${more.join(", ")}. A nutrient not listed is unknown, not zero.`);
+		for (const e of (food?.entries || []).slice(-12)) lines.push(`- ${e.portions !== 1 ? `${e.portions} servings of ` : ""}${e.label}${e.calories != null ? `, ${e.calories} kcal` : ""}${e.protein_g != null ? `, ${e.protein_g} g protein` : ""}${e.water_oz != null ? `, ${e.water_oz} oz water` : ""}`);
 		if (tgt?.sleep_hours) lines.push(`Sleep target: ${tgt.sleep_hours} h.`);
 		const lb = (kg) => Math.round(kg * 2.20462);
 		if (tgt?.target_weight_kg) lines.push(`Target weight: ${lb(tgt.target_weight_kg)} lb${tgt.start_weight_kg ? ` (started from ${lb(tgt.start_weight_kg)} lb)` : ""}.`);
@@ -583,7 +668,7 @@ async function buildContext(profileId, { message, audience, force = false, today
 module.exports = {
 	KINDS, KIND_SPORTS, program, saveProgram, endProgram, markSession,
 	targets, saveTargets, nutrition, history, addEntry, updateEntry, removeEntry, overview,
-	favorites, recentFoods, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, ENTRY,
+	favorites, recentFoods, searchLogged, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, ENTRY,
 	matches, buildContext,
 	_test: { weekdayOf, mondayOf, addDays, totalsOf, streakOf },
 };

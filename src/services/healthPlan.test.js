@@ -1,10 +1,13 @@
 jest.mock('../helpers/db', () => ({ query: jest.fn(), getConnection: jest.fn() }));
 jest.mock('./workoutHistory', () => ({ list: jest.fn() }));
+jest.mock('./research/fuel', () => ({ promptLine: jest.fn(async () => null) }));
 const db = require('../helpers/db');
 const workoutHistory = require('./workoutHistory');
 const healthPlan = require('./healthPlan');
 
 beforeEach(() => jest.clearAllMocks());
+/** Fiber, sugar, saturated fat, sodium, potassium, caffeine, alcohol and the micros, all unknown. */
+const NO_NUTRIENTS = Array(8).fill(null);
 
 test('weeks run Monday to Sunday', () => {
   const { weekdayOf, mondayOf } = healthPlan._test;
@@ -117,12 +120,14 @@ test('recent foods are the caller\'s own, distinct by name, newest first, and sk
 });
 
 test('the manual form\'s favorite box stars the food as it logs it', async () => {
-  db.query.mockResolvedValueOnce([{}]).mockResolvedValueOnce([{}]).mockResolvedValueOnce([[]]);
+  const inserts = [];
+  db.query.mockImplementation(async (sql, params) => { if (/^INSERT/.test(sql)) { inserts.push([sql, params]); return [{}]; } return [[]]; });
   const e = await healthPlan.addEntry(42, { eaten_on: '2026-10-13', label: 'Greek yogurt', calories: 150, protein_g: 20, source: 'nonsense', favorite: true });
   expect(e.source).toBe('manual');
-  expect(db.query.mock.calls[0][1].slice(-3)).toEqual(['manual', null, null]);
-  expect(db.query.mock.calls[1][0]).toContain('INSERT INTO nutrition_favorite');
-  expect(db.query.mock.calls[1][1].slice(1, 4)).toEqual([42, 'Greek yogurt', 150]);
+  expect(inserts[0][1].slice(-3)).toEqual(['manual', null, null]);
+  expect(inserts[1][0]).toContain('INSERT INTO nutrition_favorite');
+  expect(inserts[1][1].slice(1, 4)).toEqual([42, 'Greek yogurt', 150]);
+  db.query.mockReset();
 });
 
 test('correcting an entry is the caller\'s own, and carries to its favorite', async () => {
@@ -136,7 +141,7 @@ test('correcting an entry is the caller\'s own, and carries to its favorite', as
     .mockResolvedValueOnce([[{ uuid: 'fav-9', label: 'granola bar', calories: 900 }]])
     .mockResolvedValueOnce([{}]);
   await expect(healthPlan.updateEntry(42, 'mine', { label: 'Granola bar', calories: 190, protein_g: 4 })).resolves.toBe(true);
-  expect(db.query.mock.calls[1][1]).toEqual(['Granola bar', 190, 4, null, null, null, null, 5]);
+  expect(db.query.mock.calls[1][1]).toEqual(['Granola bar', 190, 4, null, null, null, ...NO_NUTRIENTS, 1, null, 5]);
   expect(db.query.mock.calls[3][0]).toContain('UPDATE IGNORE nutrition_favorite');
   expect(db.query.mock.calls[3][1].slice(-2)).toEqual(['fav-9', 42]);
 });
@@ -156,7 +161,7 @@ test('editing a favorite is the caller\'s own, keeps its barcode and refuses a t
   db.query.mockReset();
   db.query.mockResolvedValueOnce([[{ id: 5, barcode: '012345678' }]]).mockResolvedValueOnce([{}]);
   await expect(healthPlan.updateFavorite(42, 'mine', { label: 'Oats', calories: 300, serving: '1 bowl' })).resolves.toBe(true);
-  expect(db.query.mock.calls[1][1]).toEqual(['Oats', 300, null, null, null, null, '1 bowl', 5, 42]);
+  expect(db.query.mock.calls[1][1]).toEqual(['Oats', 300, null, null, null, null, ...NO_NUTRIENTS, '1 bowl', 5, 42]);
   db.query.mockReset();
   db.query.mockResolvedValueOnce([[{ id: 5, barcode: null }]]).mockRejectedValueOnce(Object.assign(new Error('dup'), { code: 'ER_DUP_ENTRY' }));
   await expect(healthPlan.updateFavorite(42, 'mine', { label: 'Shake', calories: 300 })).rejects.toThrow('already have a favorite');
@@ -225,4 +230,86 @@ test('chat grounding is adult-only and topic-gated', async () => {
   await expect(healthPlan.buildContext(42, { message: 'tell me a joke', audience: 'adult' })).resolves.toBeNull();
   expect(db.query).not.toHaveBeenCalled();
   expect(healthPlan.matches("what's tomorrow's workout")).toBe(true);
+});
+
+describe('nutrients', () => {
+  // `rows(sql, params)` answers reads; every write is kept.
+  const database = (rows) => {
+    const writes = [];
+    db.query.mockImplementation(async (sql, params) => {
+      if (/^\s*(INSERT|UPDATE)/.test(sql)) { writes.push({ sql, params }); return [{ affectedRows: 1 }]; }
+      return [rows(sql, params) || []];
+    });
+    return writes;
+  };
+  afterEach(() => db.query.mockReset());
+
+  test('an edit that does not mention sodium keeps it; one that does changes it', async () => {
+    const stored = { id: 5, label: 'Soup', barcode: null, sodium_mg: '890.0', fiber_g: '4.0', micros: '{"iron_mg":2}' };
+    const writes = database(sql => (/FROM nutrition_entry WHERE uuid/.test(sql) ? [stored] : []));
+    // The phone app before this feature sends only these.
+    await healthPlan.updateEntry(42, 'mine', { label: 'Soup', calories: 200, protein_g: 8, carbs_g: 20, fat_g: 6, water_oz: null, serving: null });
+    expect(writes[0].params).toEqual(['Soup', 200, 8, 20, 6, null, 4, null, null, 890, null, null, null, '{"iron_mg":2}', 1, null, 5]);
+    await healthPlan.updateEntry(42, 'mine', { label: 'Soup', calories: 200, sodium_mg: 600, fiber_g: null });
+    expect(writes[1].params.slice(6, 10)).toEqual([null, null, null, 600]);
+  });
+
+  test('logging the same food again carries its nutrients; a different amount does not', async () => {
+    const writes = database((sql, params) => (/IS NOT NULL/.test(sql) && params[1] === 'Soup' && params[2] === 199 ? [{ sodium_mg: '890.0' }] : []));
+    await expect(healthPlan.addEntry(42, { label: 'Soup', calories: 200 })).resolves.toMatchObject({ sodium_mg: 890 });
+    await expect(healthPlan.addEntry(42, { label: 'Soup', calories: 400 })).resolves.toMatchObject({ sodium_mg: null });
+    // Two servings of it are the same food, so twice the sodium.
+    await expect(healthPlan.addEntry(42, { label: 'Soup', calories: 400, portions: 2 })).resolves.toMatchObject({ sodium_mg: 1780 });
+    // A photo is a new estimate, so it never borrows.
+    await expect(healthPlan.addEntry(42, { label: 'Soup', calories: 200, source: 'photo' })).resolves.toMatchObject({ sodium_mg: null });
+    expect(writes).toHaveLength(4);
+    for (const [, params] of db.query.mock.calls.filter(([sql]) => /IS NOT NULL/.test(sql))) expect(params[0]).toBe(42);
+  });
+
+  test('a day says how much of it is known, and chat is told so', async () => {
+    const row = (uuid, label, sodium_mg, calories = 300) => ({ uuid, eaten_on: '2026-12-12', label, calories, sodium_mg, created_at: new Date() });
+    database(sql => (/BETWEEN/.test(sql) ? [row('a', 'Soup', '890.0'), row('b', 'Bread', '200.0'), row('c', 'Mystery', null), { uuid: 'w', eaten_on: '2026-12-12', label: 'Water', water_oz: 12, created_at: new Date() }] : /FROM nutrition_target/.test(sql) ? [{ sodium_mg: '2300.0' }] : []));
+    const n = await healthPlan.nutrition(42, { today: '2026-12-12' });
+    // Water isn't a food whose sodium is missing.
+    expect(n.nutrients).toEqual({ sodium_mg: { total: 1090, known: 2, foods: 3 } });
+    expect(n.days.at(-1).nutrients).toEqual(n.nutrients);
+    expect(n.totals).not.toHaveProperty('sodium_mg');
+    const text = await healthPlan.buildContext(42, { message: 'how much sodium have I had?', audience: 'adult', today: '2026-12-12' });
+    expect(text).toContain('sodium 1090 / 2300 mg (known for 2 of 3 foods');
+    expect(text).toContain('unknown, not zero');
+  });
+
+  test('three servings log three times the numbers and leave the favorite at one', async () => {
+    const lasagna = { uuid: 'fav-1', label: 'Great Value Lasagna', calories: 310, protein_g: '17.0', carbs_g: '34.0', fat_g: '12.0', water_oz: null, sodium_mg: '820.0', micros: '{"calcium_mg":150}', serving: '1 cup', barcode: null };
+    let writes = database(sql => (/FROM nutrition_favorite/.test(sql) ? [lasagna] : []));
+    await expect(healthPlan.logFavorite(42, 'fav-1', { eaten_on: '2026-12-12', portions: 3 })).resolves.toMatchObject({ calories: 930, protein_g: 51, sodium_mg: 2460, micros: { calcium_mg: 450 }, portions: 3, serving: '1 cup', water_oz: null });
+    expect(writes).toHaveLength(1);
+    await expect(healthPlan.logFavorite(42, 'fav-1', { portions: 0 })).rejects.toThrow('Servings');
+    // Logged again from Recent, it starts from one serving.
+    const entry = { ...lasagna, id: 9, uuid: 'e1', calories: 930, protein_g: '51.0', sodium_mg: '2460.0', portions: '3.00' };
+    database(() => [entry]);
+    expect((await healthPlan.recentFoods(42))[0]).toMatchObject({ calories: 310, protein_g: 17, sodium_mg: 820, serving: '1 cup' });
+    // Correcting the three corrects the favorite's one.
+    writes = database(sql => (/FROM nutrition_favorite/.test(sql) ? [lasagna] : [entry]));
+    await healthPlan.updateEntry(42, 'e1', { label: 'Great Value Lasagna', calories: 900 });
+    expect(writes.map(w => w.params[1])).toEqual([900, 300]);
+    // Starring it saves one.
+    writes = database(() => []);
+    await healthPlan.saveFavorite(42, { label: 'Great Value Lasagna', calories: 930, sodium_mg: 2460, portions: 3 });
+    expect(writes[0].params[3]).toBe(310);
+    expect(writes[0].params).toContain(820);
+  });
+
+  test('out-of-range nutrients are refused', async () => {
+    await expect(healthPlan.addEntry(42, { label: 'Salt lick', calories: 1, sodium_mg: 90000 })).rejects.toThrow('sodium mg must be between');
+    await expect(healthPlan.saveTargets(42, { sodium_mg: 5 })).rejects.toThrow('sodium mg');
+  });
+
+  test('searching what they logged is their own rows, every word, distinct, with wildcards taken literally', async () => {
+    database(() => [{ uuid: 'a', label: 'Greek Yogurt' }, { uuid: 'b', label: 'greek yogurt ' }, { uuid: 'c', label: 'Greek yogurt bowl' }]);
+    expect((await healthPlan.searchLogged(42, ' yog 2%_ ')).map(f => f.uuid)).toEqual(['a', 'c']);
+    expect(db.query.mock.calls[0][1]).toEqual([42, '%yog%', '%2\\%\\_%']);
+    await expect(healthPlan.searchLogged(42, '  ')).resolves.toEqual([]);
+    expect(db.query).toHaveBeenCalledTimes(1);
+  });
 });

@@ -108,3 +108,16 @@ test('a photo read must come back with numbers too; barcode and none replies nee
   expect(check({ kind: 'none' })).toBeNull();
   expect(check({})).toBe('missing kind');
 });
+
+test('a barcode brings the label\'s nutrients, converted from grams; one it does not list stays unknown', async () => {
+  global.fetch = off({ product_name: 'Soup', serving_size: '1 can (200 g)', serving_quantity: 200, nutriments: { 'energy-kcal_100g': 50, sodium_100g: 0.4, fiber_serving: 3, 'vitamin-d_100g': 0.000001 } });
+  await foodScan.scan(42, { barcode: '5000159484695' });
+  expect(healthPlan.addEntry).toHaveBeenCalledWith(42, expect.objectContaining({ sodium_mg: 800, fiber_g: 3, caffeine_mg: null, micros: { vitamin_d_mcg: 2 } }));
+});
+
+test('an estimate that can\'t tell the sodium says -1, which is kept as unknown, not zero', async () => {
+  llm.generateJson.mockResolvedValue({ data: { kind: 'food', label: 'Stew', calories: 400, protein_g: 20, carbs_g: 30, fat_g: 15, fiber_g: 6, sodium_mg: -1, caffeine_mg: 0 } });
+  await foodScan.scan(42, IMAGE);
+  expect(healthPlan.addEntry).toHaveBeenCalledWith(42, expect.objectContaining({ fiber_g: 6, sodium_mg: null, caffeine_mg: 0, sugar_g: null }));
+  expect(llm.generateJson.mock.calls[0][0].schema.required).toEqual(expect.arrayContaining(['sodium_mg', 'fiber_g']));
+});

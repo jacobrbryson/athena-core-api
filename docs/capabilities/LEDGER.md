@@ -1,5 +1,9 @@
 # Capability ledger
 
+- 2026-12-12 — Food search bar in Log Food over your favorites, foods you've logged and the USDA database; set how many servings you had anywhere (the saved food stays at one); sodium and fiber kept per food with a daily total, a monthly average, a sodium limit and a fiber goal, plus sugar, saturated fat, potassium, caffeine, alcohol and vitamins where a label has them. Needs migration 0136 before deploy and the USDA_FDC_API_KEY secret for USDA results. Not deployed yet — `training-and-nutrition.md` (status: partial)
+
+- 2026-12-12 — Symptom log, backend only: a private history of headaches, constipation, sinus trouble and the like, to line up against food and sleep later. No screen and no logging by talking yet, so I don't mention it. Needs migration 0137 — `symptom-log.md` (status: planned)
+
 - 2026-12-10 — Porch lights find the switch again by themselves when the router gives it a new address (it had moved, so "turn on the porch light" failed): the home sidecar searches the LAN for the switch by its own key and retries, a few seconds on that one command — `porch-light.md` (status: live)
 
 - 2026-12-10 — Dreaming switched off by the owner (not worth what it cost; to be revisited). No nightly dream, nothing from it in chat or Live, waiting questions retired, and every Dreams screen removed: Home's Dreams card and header node, System → Dreams and its Overview panel, the phone menu entry, and dreaming's questions in the bell. Back on only with ATHENA_DREAMING=on, and the screens would need rebuilding — `dreaming.md`, `companion-dashboard.md`, `system.md` (status: partial)

@@ -1,6 +1,7 @@
 const { requireAdultActor } = require("../helpers/actor");
 const healthPlan = require("../services/healthPlan");
 const foodScan = require("../services/foodScan");
+const foodSearch = require("../services/foodSearch");
 
 /**
  * The Health page's plan: training program, nutrition targets and food log.
@@ -61,6 +62,8 @@ module.exports = {
 		const { entry, how, note } = await foodScan.scan(profileId, req.body || {});
 		return res.status(201).json({ entry, how, note, nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today || req.body?.eaten_on }) });
 	}),
+	/** The Log Food window's search bar. */
+	searchFoods: handler("search foods", async (profileId, req, res) => res.json(await foodSearch.search(profileId, req.query.q))),
 	describe: handler("look that up", async (profileId, req, res) => {
 		const { entry, how, note } = await foodScan.describe(profileId, req.body || {});
 		return res.status(201).json({ entry, how, note, nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today || req.body?.eaten_on }) });
@@ -94,7 +97,7 @@ module.exports = {
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });
 	}),
 	logFavorite: handler("log that", async (profileId, req, res) => {
-		if (!(await healthPlan.logFavorite(profileId, req.params.uuid, { eaten_on: req.body?.eaten_on }))) return res.status(404).json({ success: false, message: "Not found." });
+		if (!(await healthPlan.logFavorite(profileId, req.params.uuid, { eaten_on: req.body?.eaten_on, portions: req.body?.portions }))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today || req.body?.eaten_on }) });
 	}),
 	removeEntry: handler("remove that", async (profileId, req, res) => {
