@@ -2,12 +2,20 @@ jest.mock('../helpers/db', () => ({ query: jest.fn() }));
 jest.mock('./connectors/nest', () => ({ storedDevices: jest.fn(), deviceTitle: (d) => d.displayName || `${d.room} thermostat`, PROVIDER: 'nest' }));
 jest.mock('./connectors/whoop', () => ({ sleepHistory: jest.fn() }));
 jest.mock('./nestHistory', () => ({ between: jest.fn() }));
-jest.mock('./credentials', () => ({ status: jest.fn() }));
+jest.mock('./connectors/fitbit', () => ({ nightHistory: jest.fn() }));
+jest.mock('./credentials', () => ({ list: jest.fn() }));
+jest.mock('./consent', () => ({ hasConsentForProfile: jest.fn(async () => true) }));
 const nest = require('./connectors/nest');
 const whoop = require('./connectors/whoop');
 const history = require('./nestHistory');
 const credentials = require('./credentials');
+const fitbit = require('./connectors/fitbit');
+const { hasConsentForProfile } = require('./consent');
+const { fromWhoop } = require('./wearableNights');
 const sc = require('./sleepClimate');
+
+const linked = (...ids) => credentials.list.mockResolvedValue(ids.map((provider) => ({ provider, status: 'active' })));
+beforeEach(() => { jest.clearAllMocks(); sc._reset(); hasConsentForProfile.mockResolvedValue(true); });
 
 const f2c = (f) => ((f - 32) * 5) / 9;
 const H = 3_600_000;
@@ -48,7 +56,7 @@ function nightsAt(temps, recoveryFor) {
 
 test('fewer than fourteen paired nights is still gathering', () => {
   const { sleeps, recoveries, readings } = nightsAt([66, 67, 70], () => 60);
-  const out = sc.summarize(sc.pairNights(sleeps, recoveries, readings));
+  const out = sc.summarize(sc.pairNights(fromWhoop({ sleep: sleeps, recovery: recoveries }), readings));
   expect(out).toEqual({ status: 'gathering', nights: 3, needed: 14 });
   expect(sc.sentence(out, 'Bedroom thermostat')).toMatch(/3 of the 14 nights/);
 });
@@ -56,7 +64,7 @@ test('fewer than fourteen paired nights is still gathering', () => {
 test('the best band is found and worded as a pattern, never a cause', () => {
   const temps = [66, 66, 67, 67, 66, 67, 70, 70, 71, 71, 70, 71, 72, 72, 73, 73];
   const { sleeps, recoveries, readings } = nightsAt(temps, (f) => (f < 68 ? 80 : 60));
-  const out = sc.summarize(sc.pairNights(sleeps, recoveries, readings));
+  const out = sc.summarize(sc.pairNights(fromWhoop({ sleep: sleeps, recovery: recoveries }), readings));
   expect(out.status).toBe('ready');
   expect(out.metric).toBe('avgRecovery');
   expect(out.best).toMatchObject({ fromF: 66, toF: 67, nights: 6, avgRecovery: 80, delta: 20 });
@@ -66,14 +74,62 @@ test('the best band is found and worded as a pattern, never a cause', () => {
 test('naps never count as nights', () => {
   const { sleeps, recoveries, readings } = nightsAt([66], () => 70);
   sleeps[0].nap = true;
-  expect(sc.pairNights(sleeps, recoveries, readings)).toEqual([]);
+  expect(sc.pairNights(fromWhoop({ sleep: sleeps, recovery: recoveries }), readings)).toEqual([]);
 });
 
-test('nothing is read unless both Nest and WHOOP are linked', async () => {
-  sc._reset();
-  credentials.status.mockImplementation(async (_p, provider) => (provider === 'nest' ? { status: 'active' } : null));
+test('nothing is read without Nest and a wearable they agreed to share', async () => {
+  linked('nest');
+  expect(await sc.analyze(1)).toEqual({ status: 'not_linked' });
+  linked('fitbit');
+  expect(await sc.analyze(1)).toEqual({ status: 'not_linked' });
+  linked('nest', 'whoop', 'fitbit');
+  hasConsentForProfile.mockResolvedValue(false);
   expect(await sc.analyze(1)).toEqual({ status: 'not_linked' });
   expect(nest.storedDevices).not.toHaveBeenCalled();
   expect(whoop.sleepHistory).not.toHaveBeenCalled();
+  expect(fitbit.nightHistory).not.toHaveBeenCalled();
   expect(history.between).not.toHaveBeenCalled();
+});
+
+describe('from a Fitbit', () => {
+  const temps = Array.from({ length: 20 }, (_, i) => (i % 2 ? 66 : 70));
+  const serve = (hrvFor) => {
+    const { sleeps, readings } = nightsAt(temps, () => null);
+    nest.storedDevices.mockResolvedValue([{ name: 'b', room: 'Bedroom' }]);
+    history.between.mockResolvedValue(readings);
+    fitbit.nightHistory.mockResolvedValue({
+      sleep: sleeps.map((s, i) => ({ date: s.date, start: s.start, end: s.end, nap: false, main: true, hours_asleep: temps[i] < 68 ? 7.5 : 6.6 })),
+      hrv: sleeps.map((s, i) => ({ date: s.date, hrv_ms: hrvFor(temps[i]) })).filter((d) => d.hrv_ms !== null),
+    });
+  };
+
+  test('nights are compared on HRV, under its own name and unit', async () => {
+    linked('nest', 'fitbit');
+    serve((f) => (f < 68 ? 48 : 40));
+    const out = await sc.analyze(1);
+    expect(out).toMatchObject({ status: 'ready', source: 'Fitbit', metric: 'avgHrv', best: { fromF: 66, avgHrv: 48, delta: 8 } });
+    expect(out.sentence).toMatch(/your overnight HRV averaged 48 ms, 8 ms higher than your other nights/);
+    expect(out.sentence).not.toMatch(/recovery|%/);
+    expect(whoop.sleepHistory).not.toHaveBeenCalled();
+  });
+
+  test('hours asleep stand in when HRV is missing', async () => {
+    linked('nest', 'fitbit');
+    serve(() => null);
+    const out = await sc.analyze(1);
+    expect(out).toMatchObject({ metric: 'avgHours', best: { fromF: 66, avgHours: 7.5, delta: 0.9 } });
+    expect(out.sentence).toMatch(/your sleep averaged 7.5 hours, 0.9 hours more than your other nights/);
+  });
+
+  test('WHOOP is used when both are linked, and the Fitbit chat block then stays quiet', async () => {
+    linked('nest', 'fitbit', 'whoop');
+    const { sleeps, recoveries, readings } = nightsAt(temps, (f) => (f < 68 ? 80 : 60));
+    nest.storedDevices.mockResolvedValue([{ name: 'b', room: 'Bedroom' }]);
+    history.between.mockResolvedValue(readings);
+    whoop.sleepHistory.mockResolvedValue({ sleep: sleeps, recovery: recoveries });
+    expect(await sc.analyze(1)).toMatchObject({ source: 'WHOOP', metric: 'avgRecovery' });
+    expect(fitbit.nightHistory).not.toHaveBeenCalled();
+    expect(await sc.promptLine(1, { source: 'fitbit' })).toBeNull();
+    expect(await sc.promptLine(1)).toMatch(/recovery averaged 80%, 20 points higher/);
+  });
 });

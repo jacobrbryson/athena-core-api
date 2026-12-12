@@ -117,6 +117,27 @@ describe("reads", () => {
 	});
 });
 
+describe("history for the studies", () => {
+	it("reads sixty days of sleep and HRV, past the chat's thirty", async () => {
+		const out = await fitbit.nightHistory(PROFILE);
+		expect(out.hrv).toEqual([{ date: "2026-12-10", hrv_ms: 38.3 }]);
+		expect(out.sleep).toHaveLength(1);
+		expect(fetch).toHaveBeenCalledTimes(2);
+		for (const [url] of fetch.mock.calls) {
+			const [from, to] = new URL(url).searchParams.get("filter").match(/\d{4}-\d\d-\d\d/g);
+			expect((Date.parse(to) - Date.parse(from)) / 86400_000).toBe(60);
+		}
+	});
+
+	it("keeps the sleep when HRV wasn't ticked, but doesn't hide an outage", async () => {
+		const hrv = "daily-heart-rate-variability";
+		serve({ [hrv]: reply({ error: { status: "PERMISSION_DENIED", message: "insufficient scope" } }, 403) });
+		expect(await fitbit.nightHistory(PROFILE)).toMatchObject({ hrv: [], sleep: [{ date: "2026-12-10" }] });
+		serve({ [hrv]: reply({ error: { message: "backend" } }, 503) });
+		await expect(fitbit.nightHistory(PROFILE)).rejects.toMatchObject({ code: "provider_error" });
+	});
+});
+
 describe("failures", () => {
 	it("names what could not be read, keeps the rest, and leaves the link alone", async () => {
 		serve({ sleep: reply({ error: { status: "PERMISSION_DENIED", message: "insufficient scope" } }, 403) });

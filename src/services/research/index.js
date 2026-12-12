@@ -20,20 +20,22 @@ const fuel = require("./fuel");
 
 const NIGHTS = "nights";
 const DAYS = "days";
+/** Either will do; once a study has run it names the one it read. */
+const WEARABLE = "WHOOP or Fitbit";
 
 const STUDIES = [
 	{
 		id: "sleep-climate",
 		title: "Bedroom & sleep",
-		question: "What bedroom temperature goes with your best recovery?",
-		sources: ["Google Nest", "WHOOP"],
+		question: "What bedroom temperature goes with your best sleep and recovery?",
+		sources: ["Google Nest", WEARABLE],
 		run: (id, opts) => sleepClimate.analyze(id, opts),
 		unit: NIGHTS,
 		progress: (r) => ({ have: r.nights ?? 0, needed: r.needed ?? sleepClimate.MIN_NIGHTS }),
 		needs: (r) =>
 			r.status === "no_device"
 				? "Choose which thermostat is in your bedroom (Property → Utilities → Thermostats → Use for sleep)."
-				: "Link Google Nest and WHOOP under Connected apps.",
+				: "Link Google Nest and a WHOOP or Fitbit under Connected apps, with health data sharing on.",
 	},
 	{
 		id: "thermostat-setpoint",
@@ -58,12 +60,12 @@ const STUDIES = [
 	{
 		id: "fuel",
 		title: "Food, weight & recovery",
-		question: "What calories would hold your weight, and do light days or late food show up in your recovery?",
-		sources: ["Food log", "WHOOP", "VeSync scale"],
+		question: "What calories would hold your weight, and do light days or late food show up in your sleep and recovery?",
+		sources: ["Food log", WEARABLE, "VeSync scale"],
 		run: (id, opts) => fuel.analyze(id, opts),
 		unit: "logged days",
 		progress: (r) => ({ have: r.have ?? 0, needed: r.needed ?? fuel.MIN_DAYS }),
-		needs: () => "Link WHOOP or a VeSync scale under Connected apps, with health data sharing on.",
+		needs: () => "Link a WHOOP, a Fitbit or a VeSync scale under Connected apps, with health data sharing on.",
 	},
 ];
 
@@ -80,6 +82,7 @@ async function runOne(study, profileId, opts) {
 		}
 		return {
 			...base,
+			sources: r.source ? base.sources.map((s) => (s === WEARABLE ? r.source : s)) : base.sources,
 			status,
 			progress: { ...study.progress(r), unit: study.unit },
 			sentence: r.sentence || "",

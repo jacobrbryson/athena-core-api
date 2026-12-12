@@ -193,7 +193,7 @@ router.delete('/dashboard/health/body/calibration/:uuid', requireAuth, require('
 // and what they ate — the two things no connected device can see.
 const healthPlan = require('../controllers/healthPlan');
 router.get('/dashboard/health/plan', requireAuth, healthPlan.overview);
-// Bedroom temperature against WHOOP sleep (docs/capabilities/sleep-climate.md).
+// Bedroom temperature against WHOOP or Fitbit sleep (docs/capabilities/sleep-climate.md).
 router.get('/dashboard/health/sleep-climate', requireAuth, require('../controllers/propertyThermostats').sleepClimate);
 // Research: every study, one read (docs/capabilities/research.md).
 router.get('/research', requireAuth, require('../controllers/research').list);

@@ -1,7 +1,7 @@
 ---
 id: sleep-climate
 title: Bedroom temperature and sleep
-summary: With Nest and WHOOP linked, I compare your bedroom's temperature on each night with how you slept and recovered, and say which range suits you.
+summary: With Nest and a WHOOP or Fitbit linked, I compare your bedroom's temperature on each night with how you slept and recovered, and say which range suits you.
 where: Research → Bedroom & sleep; choose the thermostat under Property → Utilities → Thermostats → Use for sleep
 status: partial
 surfaces: [companion]
@@ -11,11 +11,15 @@ triggers: [bedroom temperature, sleep temperature, temperature for sleep, too ho
 
 ## What I can do
 
-For every night WHOOP scores, I work out what your bedroom thermostat read
+For every night your WHOOP or Fitbit records, I work out what your bedroom thermostat read
 while you were asleep — averaged over the whole night, not a single reading —
 and put the nights side by side by temperature, two degrees at a time. Then I
 tell you which range your recovery (or sleep performance, if recovery isn't
 scored often enough) was best in, by how much, and over how many nights.
+
+A Fitbit has no recovery score, so there I compare your overnight heart rate
+variability (HRV), or hours asleep if there isn't enough HRV. With both linked I
+use WHOOP.
 
 I need fourteen nights before I'll say anything, and I tell you how sure I am.
 If you'd like the bedroom at that temperature tonight, ask and I'll offer a
@@ -24,8 +28,8 @@ thermostat card for you to approve.
 ## Where to find it
 
 **Research → Bedroom & sleep** (left navigation). It used to sit on Health and
-no longer does. It shows once both Google Nest and WHOOP are linked (⋯ menu →
-**Connected apps**); until then it says what's missing.
+no longer does. It shows once Google Nest and a WHOOP or Fitbit are linked on your own
+account (⋯ menu → **Connected apps**); until then it says what's missing.
 
 I use the thermostat with "bed" in its name or room, or your only thermostat.
 If that's wrong, go to **Property → Utilities → Thermostats** and tap **Use
@@ -37,7 +41,7 @@ for sleep** on the right one.
   when this shipped, so the first fourteen nights after linking are gathering.
 - **It asks which thermostat is the bedroom.** Pick one with **Use for sleep**.
 - **Nights are missing.** A night only counts if the thermostat reported in
-  the hours before bed and WHOOP scored the sleep; naps never count.
+  the hours before bed and your wearable recorded the sleep; naps never count.
 
 ## Limits
 
@@ -48,17 +52,19 @@ for sleep** on the right one.
   you sleep in. Humidity is shown but not compared.
 - **I don't change the bedroom on my own.** Setting it is a card you approve,
   every time; Nest schedules aren't something I can write.
-- Only what WHOOP and Nest have recorded since I started keeping history.
+- Only nights since I started keeping your thermostat's history. Your wearable's
+  older nights can't be compared, because I don't know the room's temperature then.
 
 ## Under the hood
 
 - Backend: `src/services/sleepClimate.js` (pairing, bands, sentence; cached 6 h
-  in memory), WHOOP paging via `whoop.sleepHistory` in
-  `src/services/connectors/whoop.js`, readings from `src/services/nestHistory.js`.
+  in memory), nights from `src/services/wearableNights.js` (`whoop.sleepHistory` or
+  `fitbit.nightHistory`, 60 days), readings from `src/services/nestHistory.js`.
 - Routes: `GET /api/v1/dashboard/health/sleep-climate`,
   `PUT /api/v1/projects/property/thermostats/sleep-device` (both in
   `src/controllers/propertyThermostats.js`).
-- Prompt: `sleepClimate.promptLine` rides in the WHOOP and Nest context blocks.
+- Prompt: `sleepClimate.promptLine` rides in the WHOOP, Fitbit and Nest context blocks (the
+  Fitbit one only when its nights are the ones compared).
 - Frontend: `../../../companion/src/components/SleepClimatePanel.tsx` (rendered by
   `ResearchPage.tsx`, see `research.md`),
   "Use for sleep" in `../../../companion/src/components/PropertyThermostats.tsx`.

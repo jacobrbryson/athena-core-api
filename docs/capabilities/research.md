@@ -19,7 +19,7 @@ something, then tells you how sure I am.
 Four studies today:
 
 - **Bedroom & sleep** — which bedroom temperature goes with your best recovery.
-  Needs Google Nest and WHOOP.
+  Needs Google Nest and a WHOOP or Fitbit.
 - **Setpoint & heating time** — how many hours a day the heat runs when the
   thermostat is set lower, from the thermostat's own readings. Needs Google
   Nest.
@@ -29,7 +29,14 @@ Four studies today:
 - **Food, weight & recovery** — about how many calories a day would hold your
   weight, from what you logged and how the scale moved, and whether your
   recovery differs after your lightest days or after food logged past 9 PM.
-  Needs your food log plus WHOOP or a VeSync scale, with health data sharing on.
+  Needs your food log plus a WHOOP, a Fitbit or a VeSync scale, with health
+  data sharing on.
+
+With a WHOOP I compare your nights on its recovery score. A Fitbit has no such
+score, so I compare overnight heart rate variability (HRV) instead, or hours
+asleep if there isn't enough HRV. I call it what it is and never turn it into a
+recovery score. With both linked, I use WHOOP. From a Fitbit I read the last 60
+days Google has, so nights from before you connected it count too.
 
 Every study shows how far its sample has come ("4 of 14 nights") rather than a
 percentage, because a study keeps refining after its first finding. I don't
@@ -43,7 +50,7 @@ sleep used to sit on Health; it lives here now.
 
 ## When it doesn't work
 
-- **A study says it needs a source.** Link Google Nest and/or WHOOP under the
+- **A study says it needs a source.** Link Google Nest, a WHOOP or a Fitbit under the
   ⋯ menu → **Connected apps**; for the bedroom study also choose the bedroom
   thermostat under **Property → Utilities → Thermostats → Use for sleep**.
 - **A study is "gathering".** It's counting toward its minimum and will speak
@@ -78,12 +85,16 @@ sleep used to sit on Health; it lives here now.
 - Backend: `src/services/research/index.js` (registry and common result shape),
   `thermostatSetpoint.js`, `projectPace.js`, `fuel.js` (chat line `fuel.promptLine`, from `healthPlan.buildContext`); Bedroom & sleep stays in
   `src/services/sleepClimate.js` and is wrapped by the registry.
+- `src/services/wearableNights.js` picks the wearable (active link, `health_data`
+  consent, WHOOP first), puts its nights in one shape and holds each metric's
+  name, unit and smallest gap worth calling a difference.
 - Route: `GET /api/v1/research` (`src/controllers/research.js`,
   `src/routes/companion.js`); `?fresh=1` skips the studies' own caches.
 - Frontend: `../../../companion/src/components/ResearchPage.tsx`,
   `../../../companion/src/api/research.ts`; nav entry `Research` in
   `Dashboard.tsx` (`dashboardSections`) and `dashboardRoutes.ts`.
-- Tests: `src/services/research/research.test.js`.
+- Tests: `src/services/research/research.test.js`,
+  `src/services/research/fuel.test.js`, `src/services/wearableNights.test.js`.
 - Notes: the old `GET /api/v1/dashboard/health/sleep-climate` route is kept for
   the chat prompt path and older app builds. Adding a study means adding one
   entry to `STUDIES` and a panel branch in `ResearchPage.tsx`; a study must be

@@ -2,7 +2,9 @@ jest.mock('../../helpers/db', () => ({ query: jest.fn() }));
 jest.mock('../connectors/nest', () => ({ storedDevices: jest.fn(), deviceTitle: (d) => d.displayName || `${d.room} thermostat`, PROVIDER: 'nest' }));
 jest.mock('../connectors/whoop', () => ({ sleepHistory: jest.fn() }));
 jest.mock('../nestHistory', () => ({ between: jest.fn() }));
-jest.mock('../credentials', () => ({ status: jest.fn() }));
+jest.mock('../connectors/fitbit', () => ({ nightHistory: jest.fn() }));
+jest.mock('../credentials', () => ({ status: jest.fn(), list: jest.fn(async () => []) }));
+jest.mock('../consent', () => ({ hasConsentForProfile: jest.fn(async () => true) }));
 const thermostat = require('./thermostatSetpoint');
 const pace = require('./projectPace');
 const research = require('./index');
@@ -97,5 +99,14 @@ describe('research registry', () => {
     expect(studies.find((s) => s.id === 'project-pace').status).toBe('unavailable');
     expect(studies.find((s) => s.id === 'thermostat-setpoint')).toMatchObject({ status: 'needs_source' });
     expect(studies.find((s) => s.id === 'sleep-climate')).toMatchObject({ status: 'needs_source' });
+  });
+
+  test('a study names the wearable it read, and either one until then', async () => {
+    const study = research.STUDIES.find((s) => s.id === 'sleep-climate');
+    const after = await research.runOne({ ...study, run: async () => ({ status: 'gathering', nights: 3, needed: 14, source: 'Fitbit' }) }, 1);
+    expect(after.sources).toEqual(['Google Nest', 'Fitbit']);
+    const before = await research.runOne({ ...study, run: async () => ({ status: 'not_linked' }) }, 1);
+    expect(before.sources).toEqual(['Google Nest', 'WHOOP or Fitbit']);
+    expect(before.sentence).toMatch(/WHOOP or Fitbit/);
   });
 });

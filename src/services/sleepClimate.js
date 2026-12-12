@@ -1,14 +1,13 @@
 const nest = require("./connectors/nest");
-const whoop = require("./connectors/whoop");
 const history = require("./nestHistory");
-const credentials = require("./credentials");
+const wearable = require("./wearableNights");
 
 /**
  * Bedroom climate against sleep (docs/capabilities/sleep-climate.md).
  *
- * Pairs each WHOOP night with what the bedroom thermostat read while it
+ * Pairs each WHOOP or Fitbit night with what the bedroom thermostat read while it
  * lasted (athena_nest_reading), then compares recovery and sleep performance
- * across temperature bands. All arithmetic, no model: the finding is a count
+ * (or, from a Fitbit, overnight HRV and hours asleep) across temperature bands. All arithmetic, no model: the finding is a count
  * of the person's own nights, and it is worded as a pattern, never a cause.
  *
  * Nothing is said until there are enough paired nights to mean anything
@@ -65,24 +64,23 @@ function windowMean(readings, start, end, field) {
 	return sum / (e - s);
 }
 
-/** Each scored night with its bedroom mean; nights the thermostat didn't cover drop out. */
-function pairNights(sleeps, recoveries, readings) {
-	const recoveryBySleep = new Map(recoveries.filter((r) => r.sleep_id).map((r) => [String(r.sleep_id), r]));
+/** Each night (wearableNights.js) with its bedroom mean; nights the thermostat didn't cover drop out. */
+function pairNights(slept, readings) {
 	const nights = [];
-	for (const s of sleeps) {
-		if (s.nap || !s.start || !s.end) continue;
+	for (const s of slept) {
 		const start = new Date(s.start);
 		const end = new Date(s.end);
 		const c = windowMean(readings, start, end, "temperatureC");
 		if (c === null) continue;
 		const humidity = windowMean(readings, start, end, "humidity");
-		const rec = s.id ? recoveryBySleep.get(String(s.id)) : null;
 		nights.push({
 			date: s.date,
 			tempF: toF(c),
 			humidity,
-			performance: Number.isFinite(s.sleep_performance_percent) ? s.sleep_performance_percent : null,
-			recovery: Number.isFinite(rec?.recovery_score) ? rec.recovery_score : null,
+			recovery: s.recovery ?? null,
+			performance: s.performance ?? null,
+			hrv: s.hrv ?? null,
+			hours: s.hours ?? null,
 		});
 	}
 	return nights;
@@ -94,7 +92,7 @@ function bandOf(f) {
 }
 
 /** Bands, the best one and how it compares with every other night. */
-function summarize(nights) {
+function summarize(nights, metrics = wearable.SOURCES.whoop.metrics) {
 	if (nights.length < MIN_NIGHTS) {
 		return { status: "gathering", nights: nights.length, needed: MIN_NIGHTS };
 	}
@@ -113,13 +111,16 @@ function summarize(nights) {
 			nights: g.list.length,
 			avgRecovery: round(mean(g.list.map((n) => n.recovery).filter((v) => v !== null))),
 			avgPerformance: round(mean(g.list.map((n) => n.performance).filter((v) => v !== null))),
+			avgHrv: round(mean(g.list.map((n) => n.hrv).filter((v) => v !== null))),
+			avgHours: round(mean(g.list.map((n) => n.hours).filter((v) => v !== null)), 1),
 			avgHumidity: round(mean(g.list.map((n) => n.humidity).filter((v) => v !== null))),
 		}));
 
 	// Recovery is the outcome that matters the next day; performance stands in
-	// when WHOOP hasn't scored recovery for enough of them.
-	const metric = nights.filter((n) => n.recovery !== null).length >= MIN_NIGHTS ? "avgRecovery" : "avgPerformance";
-	const field = metric === "avgRecovery" ? "recovery" : "performance";
+	// when WHOOP hasn't scored recovery for enough of them. A Fitbit has HRV,
+	// then hours asleep.
+	const metric = wearable.metricFor(nights, metrics, MIN_NIGHTS);
+	const { field, places, minGap } = wearable.METRICS[metric];
 	const eligible = bands.filter((b) => b.nights >= MIN_BAND && b[metric] !== null);
 	if (eligible.length < 2) {
 		return { status: "flat", nights: nights.length, bands, metric, reason: "Too few temperature bands to compare yet." };
@@ -127,14 +128,14 @@ function summarize(nights) {
 	const best = eligible.reduce((a, b) => (b[metric] > a[metric] ? b : a));
 	const rest = nights.filter((n) => bandOf(n.tempF).fromF !== best.fromF && n[field] !== null);
 	const restAvg = mean(rest.map((n) => n[field]));
-	const delta = round(best[metric] - restAvg);
-	const confidence = nights.length >= 30 && best.nights >= 6 && delta >= 5 ? "moderate" : "low";
+	const delta = round(best[metric] - restAvg, places);
+	const confidence = nights.length >= 30 && best.nights >= 6 && delta > minGap(restAvg) ? "moderate" : "low";
 	return {
 		status: "ready",
 		nights: nights.length,
 		metric,
 		bands,
-		best: { ...best, delta, othersAvg: round(restAvg) },
+		best: { ...best, delta, othersAvg: round(restAvg, places) },
 		confidence,
 	};
 }
@@ -144,19 +145,17 @@ function sentence(result, deviceTitle) {
 		return `I have ${result.nights} of the ${result.needed} nights I need from the ${deviceTitle} before I can compare temperatures with your sleep.`;
 	}
 	if (result.status !== "ready") return "Your nights so far don't spread across enough bedroom temperatures to compare.";
-	const what = result.metric === "avgRecovery" ? "recovery" : "sleep performance";
 	const b = result.best;
-	const dir = b.delta >= 0 ? "higher" : "lower";
 	return (
-		`On nights the ${deviceTitle} averaged ${b.fromF}–${b.toF}°F, your ${what} averaged ${b[result.metric]}%, ` +
-		`${Math.abs(b.delta)} points ${dir} than your other nights (${b.nights} of ${result.nights} nights; ` +
+		`On nights the ${deviceTitle} averaged ${b.fromF}–${b.toF}°F, your ${wearable.METRICS[result.metric].name} averaged ${wearable.amount(b[result.metric], result.metric)}, ` +
+		`${wearable.difference(b.delta, result.metric)} than your other nights (${b.nights} of ${result.nights} nights; ` +
 		`${result.confidence} confidence — a pattern in your nights, not proof of cause).`
 	);
 }
 
 /**
  * The comparison for one person. `status` is one of:
- *   not_linked — Nest or WHOOP isn't linked (both are needed)
+ *   not_linked — Nest isn't linked, or no WHOOP or Fitbit is (or health data isn't shared)
  *   no_device  — no usable thermostat to read the bedroom from
  *   gathering  — fewer than MIN_NIGHTS paired nights so far
  *   flat       — enough nights, but not spread over enough bands
@@ -168,23 +167,21 @@ async function analyze(profileId, { days = 60, now = new Date(), fresh = false }
 
 	// Both links must be live: stored thermostat rows are never read without
 	// an active Nest link, the rule the Property panel and chat keep too.
-	const [nestLink, whoopLink] = await Promise.all([
-		credentials.status(profileId, nest.PROVIDER),
-		credentials.status(profileId, "whoop"),
-	]);
-	if (nestLink?.status !== "active" || whoopLink?.status !== "active") return { status: "not_linked" };
+	const { links, source } = await wearable.linkedFor(profileId);
+	if (!links.has(nest.PROVIDER) || !source) return { status: "not_linked" };
 	const device = bedroomDevice(await nest.storedDevices(profileId));
 	if (!device) return { status: "no_device" };
 	const title = nest.deviceTitle(device);
 	const from = new Date(now.getTime() - days * 86_400_000);
-	const [{ sleep, recovery }, readings] = await Promise.all([
-		whoop.sleepHistory(profileId, { days }),
+	const [slept, readings] = await Promise.all([
+		wearable.load(profileId, source, { days }),
 		history.between(profileId, new Date(from.getTime() - CARRY_MS), now, { device: device.name }),
 	]);
-	const nights = pairNights(sleep, recovery, readings);
-	const summary = summarize(nights);
+	const nights = pairNights(slept, readings);
+	const summary = summarize(nights, wearable.SOURCES[source].metrics);
 	const result = {
 		...summary,
+		source: wearable.SOURCES[source].label,
 		device: { name: device.name, title },
 		sentence: sentence(summary, title),
 		checkedAt: now.toISOString(),
@@ -193,14 +190,18 @@ async function analyze(profileId, { days = 60, now = new Date(), fresh = false }
 	return result;
 }
 
-/** One line for the chat prompt, or null — never throws, never waits long. */
-async function promptLine(profileId, { timeoutMs = 4000 } = {}) {
+/**
+ * One line for the chat prompt, or null — never throws, never waits long.
+ * `source` asks only for a finding from that wearable ("fitbit").
+ */
+async function promptLine(profileId, { timeoutMs = 4000, source = null } = {}) {
 	try {
 		const result = await Promise.race([
 			analyze(profileId),
 			new Promise((resolve) => setTimeout(() => resolve(null), timeoutMs).unref?.()),
 		]);
 		if (!result || result.status === "no_device" || result.status === "not_linked") return null;
+		if (source && result.source !== wearable.SOURCES[source].label) return null;
 		return `Bedroom temperature vs. sleep (from the person's own nights; to act on it, offer a set_thermostat card for bedtime): ${result.sentence}`;
 	} catch {
 		return null;

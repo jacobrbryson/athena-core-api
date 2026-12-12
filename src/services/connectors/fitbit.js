@@ -26,6 +26,9 @@ const KEYWORDS =
 const SESSION_PAGE = 25; // Google's ceiling for sleep and exercise
 const MAX_PAGES = 4;
 const MAX_DAYS = 30;
+// The Research studies compare weeks, so they read further back than a chat turn.
+const HISTORY_DAYS = 60;
+const HISTORY_PAGES = 12; // 300 sleeps: two months with naps, and room to spare
 
 // One type failing (an unticked scope, say) says nothing about the others, so
 // no single read may flag the whole link — the same rule as WHOOP's.
@@ -56,18 +59,18 @@ const dateParts = (iso) => {
 };
 
 /** The last `days` calendar days including today; `end` is exclusive. */
-function windowOf(days) {
-	const span = Math.max(1, Math.min(Number(days) || 7, MAX_DAYS));
+function windowOf(days, max = MAX_DAYS) {
+	const span = Math.max(1, Math.min(Number(days) || 7, max));
 	const today = clock.describeNow(new Date()).iso;
 	return { start: addDays(today, 1 - span), end: addDays(today, 1) };
 }
 
 /** Points of one type in the window, merged across the person's devices by Google. */
-async function reconcile(profileId, type, field, days, { pageSize } = {}) {
-	const { start, end } = windowOf(days);
+async function reconcile(profileId, type, field, days, { pageSize, maxDays, maxPages = MAX_PAGES } = {}) {
+	const { start, end } = windowOf(days, maxDays);
 	const points = [];
 	let pageToken;
-	for (let page = 0; page < MAX_PAGES; page += 1) {
+	for (let page = 0; page < maxPages; page += 1) {
 		const data = await providerGet(profileId, PROVIDER, `/users/me/dataTypes/${type}/dataPoints:reconcile`, {
 			...TYPE_READ,
 			query: { filter: `${field} >= "${start}" AND ${field} < "${end}"`, pageSize, pageToken },
@@ -145,6 +148,8 @@ async function listWorkouts(profileId, { days = 7 } = {}) {
 	return newestFirst(points.map(workoutOf).filter(Boolean), "start");
 }
 
+const hrvOf = (p) => [isoDate(p.dailyHeartRateVariability?.date), round(num(p.dailyHeartRateVariability?.averageHeartRateVariabilityMilliseconds), 1)];
+
 /** Each daily number: where it is read from and how it lands on a day's row. */
 const DAILY = {
 	resting_heart_rate: (id, days) =>
@@ -152,7 +157,7 @@ const DAILY = {
 			ps.map((p) => [isoDate(p.dailyRestingHeartRate?.date), num(p.dailyRestingHeartRate?.beatsPerMinute)])),
 	hrv_ms: (id, days) =>
 		reconcile(id, "daily-heart-rate-variability", "daily_heart_rate_variability.date", days).then((ps) =>
-			ps.map((p) => [isoDate(p.dailyHeartRateVariability?.date), round(num(p.dailyHeartRateVariability?.averageHeartRateVariabilityMilliseconds), 1)])),
+			ps.map(hrvOf)),
 	spo2_percent: (id, days) =>
 		reconcile(id, "daily-oxygen-saturation", "daily_oxygen_saturation.date", days).then((ps) =>
 			ps.map((p) => [isoDate(p.dailyOxygenSaturation?.date), round(num(p.dailyOxygenSaturation?.averagePercentage), 1)])),
@@ -212,6 +217,29 @@ const dailyReads = (profileId, days) =>
 async function listDays(profileId, { days = 7 } = {}) {
 	const { out, unavailable } = await settle(dailyReads(profileId, days));
 	return { days: daysFrom(out), unavailable };
+}
+
+/**
+ * Weeks of sleep with each day's HRV, for the Research studies
+ * (wearableNights.js). Google keeps the history; nothing is stored here.
+ *
+ * HRV sits behind its own box on Google's consent page, so a refusal there
+ * leaves the sleep usable. Any other failure throws: a study must not quietly
+ * change what it compares because one read timed out.
+ */
+async function nightHistory(profileId, { days = HISTORY_DAYS } = {}) {
+	const far = { maxDays: HISTORY_DAYS, maxPages: HISTORY_PAGES };
+	const [sleep, hrv] = await Promise.all([
+		reconcile(profileId, "sleep", "sleep.interval.civil_end_time", days, { ...far, pageSize: SESSION_PAGE }),
+		reconcile(profileId, "daily-heart-rate-variability", "daily_heart_rate_variability.date", days, far).catch((err) => {
+			if (err?.code === "not_connected") return [];
+			throw err;
+		}),
+	]);
+	return {
+		sleep: newestFirst(sleep.map(sleepOf).filter(Boolean), "end"),
+		hrv: hrv.map(hrvOf).filter(([date, value]) => date && value !== null).map(([date, hrv_ms]) => ({ date, hrv_ms })),
+	};
 }
 
 /** Everything the Health page and a chat turn need, in one go. */
@@ -279,6 +307,10 @@ async function buildContext(profileId, { days = 7 } = {}) {
 	if (data.unavailable.length) {
 		lines.push(`Could not be read just now: ${data.unavailable.map((k) => LABELS[k]).join(", ")}. Say so if asked; don't guess.`);
 	}
+	// Required here, not at the top: sleepClimate reads this module. Only its own
+	// nights: with a WHOOP linked too, that block already carries the finding.
+	const bedroom = await require("../sleepClimate").promptLine(profileId, { source: PROVIDER });
+	if (bedroom) lines.push(bedroom);
 	lines.push("Fitbit gives you no recovery, readiness, strain or sleep score. Never state or estimate one; talk from the numbers above.");
 	return lines.join("\n");
 }
@@ -327,6 +359,7 @@ module.exports = {
 	listDays,
 	listSleep,
 	listWorkouts,
+	nightHistory,
 	summary,
 	buildContext,
 	FUNCTION_DECLARATIONS,

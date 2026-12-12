@@ -23,6 +23,9 @@ Ask "how did I sleep?" or "how many steps have I been getting?" and I answer
 from the real numbers. If the Fitbit is your only wearable, the Health page and
 the Home page's health tile show it too.
 
+The **Research** studies that compare your nights (bedroom temperature, food)
+work from a Fitbit too, on HRV or hours asleep.
+
 ## Where to find it
 
 The **⋯ menu in the top right corner** → **Connected apps** → the **Fitbit** row
@@ -65,7 +68,7 @@ same one.
 - There's no readiness, recovery, strain or sleep score, because Google doesn't
   share one. I won't make one up.
 - The Health page covers the last two weeks; in chat I can go back up to thirty
-  days. I don't keep a longer history.
+  days, and the Research studies read sixty. I don't keep a copy of the history.
 - Workouts from a Fitbit don't appear on the **Workouts** page and don't tick
   off training sessions by themselves. Mark those yourself.
 - If you have both a WHOOP and a Fitbit connected, the Health page stays with
@@ -106,6 +109,8 @@ same one.
 - Setup (owner): enable the Google Health API on the project, add the three
   `googlehealth.*.readonly` scopes to the consent screen, register the callback
   on the OAuth client. See section 2 of the workspace `SECURITY_SETUP.md`.
+- Studies: `nightHistory()` (60 days of sleep and HRV) through
+  `../../src/services/wearableNights.js`; see `research.md`.
 - Not wired: webhooks, `athena_workout` history, training auto-ticks, the
   Guardian Engine's morning read and the low-recovery nudge (all WHOOP-only).
 - Tests: `../../src/services/connectors/fitbit.test.js`,

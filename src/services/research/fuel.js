@@ -1,4 +1,5 @@
 const pool = require("../../helpers/db");
+const wearable = require("../wearableNights");
 
 /**
  * Food against recovery and weight (docs/capabilities/research.md).
@@ -9,7 +10,8 @@ const pool = require("../../helpers/db");
  *     from what they logged and how the scale actually moved. Energy balance
  *     only: average intake minus the weight change's energy.
  *   - Recovery: whether the nights after their lightest days, or after food
- *     logged late, scored differently from the rest.
+ *     logged late, scored differently from the rest. WHOOP's recovery score;
+ *     from a Fitbit, which has none, overnight HRV or hours asleep.
  *
  * A day counts only when it looks fully logged, because an unlogged dinner
  * reads exactly like a light day. Meal times aren't recorded, so "late" is
@@ -23,7 +25,6 @@ const MIN_WEIGH_INS = 8;
 const MIN_SPAN_DAYS = 14; // first to last weigh-in
 const MIN_COVERAGE = 0.7; // of the days between them fully logged
 const MIN_GROUP = 5; // nights on each side of a recovery comparison
-const MIN_GAP = 4; // recovery points; less is noise in a score that moves this much
 const COMPLETE_ENTRIES = 3;
 const COMPLETE_KCAL = 1000;
 const LATE_HOUR = 21;
@@ -98,42 +99,44 @@ function balance(days, weights) {
 }
 
 /** Two sides of one split, or null without enough nights on both. */
-function compare(id, pairs, side) {
-	const a = pairs.filter((p) => side(p) === true).map((p) => p.recovery);
-	const b = pairs.filter((p) => side(p) === false).map((p) => p.recovery);
+function compare(id, pairs, side, metric) {
+	const a = pairs.filter((p) => side(p) === true).map((p) => p.score);
+	const b = pairs.filter((p) => side(p) === false).map((p) => p.score);
 	if (a.length < MIN_GROUP || b.length < MIN_GROUP) return null;
-	return { id, nights: a.length, avg: Math.round(mean(a)), others: b.length, othersAvg: Math.round(mean(b)), gap: Math.round(mean(a) - mean(b)) };
+	return { id, nights: a.length, avg: wearable.rounded(mean(a), metric), others: b.length, othersAvg: wearable.rounded(mean(b), metric), gap: wearable.rounded(mean(a) - mean(b), metric) };
 }
 
-/** `recoveryByDay`: the recovery scored the morning of that local day. */
-function summarize({ days, weights, recoveryByDay }) {
+const isGap = (c, metric) => Math.abs(c.gap) >= wearable.METRICS[metric].minGap(c.othersAvg);
+
+/** `scoreByDay`: the night that ended the morning of that local day, in `metric`. No metric: no wearable. */
+function summarize({ days, weights, scoreByDay, metric = "avgRecovery" }) {
 	const complete = days.filter((d) => d.complete);
-	if (complete.length < MIN_DAYS) return { status: "gathering", have: complete.length, needed: MIN_DAYS };
-	const pairs = complete.map((d) => ({ ...d, recovery: recoveryByDay.get(addDays(d.day, 1)) })).filter((p) => Number.isFinite(p.recovery));
+	if (complete.length < MIN_DAYS) return { status: "gathering", have: complete.length, needed: MIN_DAYS, metric };
+	const pairs = complete.map((d) => ({ ...d, score: scoreByDay.get(addDays(d.day, 1)) })).filter((p) => Number.isFinite(p.score));
 	let light = null;
 	let cut = null;
 	if (pairs.length >= MIN_GROUP * 3) {
 		const sorted = pairs.map((p) => p.kcal).sort((a, b) => a - b);
 		cut = sorted[Math.floor(sorted.length / 3)];
-		light = compare("light", pairs, (p) => p.kcal < cut);
+		light = compare("light", pairs, (p) => p.kcal < cut, metric);
 	}
-	const late = compare("late", pairs, (p) => p.late);
+	const late = compare("late", pairs, (p) => p.late, metric);
 	const hold = maintenance(days, weights);
-	const base = { have: complete.length, needed: MIN_DAYS, maintenance: hold, light: light && { ...light, under: Math.round(cut / 50) * 50 }, late, nights: pairs.length };
+	const base = { have: complete.length, needed: MIN_DAYS, maintenance: hold, light: light && { ...light, under: Math.round(cut / 50) * 50 }, late, nights: pairs.length, metric };
 	if (!hold && !light && !late) return { ...base, status: "flat" };
-	const strong = (c) => c && Math.abs(c.gap) >= MIN_GAP;
+	const strong = (c) => c && isGap(c, metric);
 	return { ...base, status: "ready", confidence: (hold && hold.days >= 28) || (pairs.length >= 40 && (strong(light) || strong(late))) ? "moderate" : "low" };
 }
 
-function comparisonText(c, what) {
-	const dir = Math.abs(c.gap) < MIN_GAP ? null : c.gap < 0 ? "lower" : "higher";
-	return dir
-		? `After ${what}, recovery averaged ${c.avg}%, ${Math.abs(c.gap)} points ${dir} than after your other days (${c.nights} vs. ${c.others} nights).`
-		: `Recovery after ${what} was about the same as after your other days (${c.avg}% vs. ${c.othersAvg}%).`;
+function comparisonText(c, what, metric) {
+	const { name } = wearable.METRICS[metric];
+	return isGap(c, metric)
+		? `After ${what}, ${name} averaged ${wearable.amount(c.avg, metric)}, ${wearable.difference(c.gap, metric)} than after your other days (${c.nights} vs. ${c.others} nights).`
+		: `${name[0].toUpperCase()}${name.slice(1)} after ${what} was about the same as after your other days (${wearable.amount(c.avg, metric)} vs. ${wearable.amount(c.othersAvg, metric)}).`;
 }
 
 function sentence(r) {
-	if (r.status === "gathering") return `I have ${r.have} of the ${r.needed} fully logged days I need before I can compare your food with your recovery and weight.`;
+	if (r.status === "gathering") return `I have ${r.have} of the ${r.needed} fully logged days I need before I can compare your food with your ${r.metric ? `${wearable.METRICS[r.metric].name} and ` : ""}weight.`;
 	if (r.status === "flat") return "Your fully logged days don't yet line up with enough weigh-ins or scored nights to compare.";
 	const out = [];
 	if (r.maintenance) {
@@ -141,38 +144,36 @@ function sentence(r) {
 		const moved = m.lbPerWeek === 0 ? "held steady" : `${m.lbPerWeek > 0 ? "rose" : "fell"} about ${Math.abs(m.lbPerWeek)} lb a week`;
 		out.push(`You logged about ${m.intake.toLocaleString("en-US")} calories a day while your weight ${moved}, so about ${m.kcal.toLocaleString("en-US")} would hold it (${m.days} days, ${m.weighIns} weigh-ins).`);
 	}
-	if (r.light) out.push(comparisonText(r.light, `your lightest days (under about ${r.light.under.toLocaleString("en-US")} calories)`));
-	if (r.late) out.push(comparisonText(r.late, "days with food logged after 9 PM"));
+	if (r.light) out.push(comparisonText(r.light, `your lightest days (under about ${r.light.under.toLocaleString("en-US")} calories)`, r.metric));
+	if (r.late) out.push(comparisonText(r.late, "days with food logged after 9 PM", r.metric));
 	out.push("Only as good as the log, and a pattern rather than proof of cause.");
 	return out.join(" ");
 }
 
 async function load(profileId, now) {
-	const credentials = require("../credentials");
-	const links = new Set((await credentials.list(profileId)).filter((l) => l.status === "active").map((l) => l.provider));
-	// WHOOP and the scale are health data: both are read only with that consent.
-	const consented = await require("../consent").hasConsentForProfile(profileId, "health_data");
-	const whoopOn = consented && links.has("whoop");
+	// The wearable and the scale are health data: read only with that consent.
+	const { links, consented, source } = await wearable.linkedFor(profileId);
 	const scaleOn = consented && links.has("vesync");
-	if (!whoopOn && !scaleOn) return null;
+	if (!source && !scaleOn) return null;
 	const timeZone = await require("../foodLog").zoneOf(profileId);
 	const since = dayIn(now.getTime() - WINDOW_DAYS * DAY_MS, timeZone);
 	const today = dayIn(now, timeZone);
-	const [[entries], history, weighIns] = await Promise.all([
+	const [[entries], nights, weighIns] = await Promise.all([
 		// Today is still being eaten.
 		pool.query(
 			`SELECT DATE_FORMAT(eaten_on, '%Y-%m-%d') AS day, calories, created_at FROM nutrition_entry
 			 WHERE profile_id = ? AND deleted_at IS NULL AND eaten_on >= ? AND eaten_on < ?`,
 			[profileId, since, today]
 		),
-		whoopOn ? require("../connectors/whoop").sleepHistory(profileId, { days: WINDOW_DAYS }).catch(() => null) : null,
+		source ? wearable.load(profileId, source, { days: WINDOW_DAYS }).catch(() => []) : [],
 		scaleOn ? require("../connectors/vesync").listWeighIns(profileId, { days: WINDOW_DAYS }).catch(() => []) : [],
 	]);
-	const recoveryByDay = new Map();
-	const bySleep = new Map((history?.recovery || []).filter((r) => r.sleep_id != null).map((r) => [String(r.sleep_id), r.recovery_score]));
-	for (const s of history?.sleep || []) {
-		const score = bySleep.get(String(s.id));
-		if (!s.nap && s.end && Number.isFinite(score)) recoveryByDay.set(dayIn(s.end, timeZone), score);
+	// WHOOP is compared on recovery alone here; a Fitbit on HRV, else hours asleep.
+	const metric = !source ? null : source === "whoop" ? "avgRecovery" : wearable.metricFor(nights, wearable.SOURCES[source].metrics, MIN_DAYS);
+	const scoreByDay = new Map();
+	for (const n of nights) {
+		const score = n[wearable.METRICS[metric].field];
+		if (Number.isFinite(score)) scoreByDay.set(n.day || dayIn(n.end, timeZone), score);
 	}
 	// One weight a day, the day's first: the steadiest reading of the same morning.
 	const perDay = new Map();
@@ -180,7 +181,7 @@ async function load(profileId, now) {
 		const day = dayIn(w.at, timeZone);
 		if (Number.isFinite(w.weight_kg) && !perDay.has(day)) perDay.set(day, { day, kg: w.weight_kg });
 	}
-	return { days: daysOf(entries, timeZone), weights: [...perDay.values()], recoveryByDay };
+	return { days: daysOf(entries, timeZone), weights: [...perDay.values()], scoreByDay, metric, source: source ? wearable.SOURCES[source].label : null };
 }
 
 async function analyze(profileId, { now = new Date(), fresh = false } = {}) {
@@ -190,7 +191,7 @@ async function analyze(profileId, { now = new Date(), fresh = false } = {}) {
 	// Not cached: linking a source should show up at once.
 	if (!data) return { status: "not_linked" };
 	const summary = summarize(data);
-	const result = { ...summary, sentence: sentence(summary), checkedAt: now.toISOString() };
+	const result = { ...summary, source: data.source, sentence: sentence(summary), checkedAt: now.toISOString() };
 	cache.set(profileId, { at: now.getTime(), result });
 	return result;
 }
