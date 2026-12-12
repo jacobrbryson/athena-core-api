@@ -1,5 +1,6 @@
 # Capability ledger
 
+- 2026-12-12 — Symptoms have a screen: a card on Health to log one or say it's over, and a Symptoms page with a calendar, how often each one happens, and a year of history to edit. Nobody else in the family can see it — `symptom-log.md` (status: live)
 - 2026-12-12 — Everything new in food and symptoms by talking: log several servings, fix or remove a logged food, save, edit or remove a favorite, set or clear daily targets and body goals; log, update, end or remove a symptom, and ask about the ones you've logged. Each asks first; "Log a symptom" and "Update a logged symptom" can be allowed once. The symptom log still has no screen — `training-and-nutrition.md`, `symptom-log.md` (status: partial)
 
 - 2026-12-12 — Food search bar in Log Food over your favorites, foods you've logged and the USDA database; set how many servings you had anywhere (the saved food stays at one); sodium and fiber kept per food with a daily total, a monthly average, a sodium limit and a fiber goal, plus sugar, saturated fat, potassium, caffeine, alcohol and vitamins where a label has them. Needs migration 0136 before deploy and the USDA_FDC_API_KEY secret for USDA results. Not deployed yet — `training-and-nutrition.md` (status: partial)

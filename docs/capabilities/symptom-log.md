@@ -2,8 +2,8 @@
 id: symptom-log
 title: Symptom log
 summary: I keep a private history of your headaches, stomach trouble and other symptoms, with when they started and how bad they were.
-where: by talking to me; no screen yet
-status: partial
+where: Health → Symptoms, or by talking to me
+status: live
 surfaces: [companion]
 audiences: [adult]
 triggers: [symptom log, log a headache, my headache is gone, when did i last have, headache, migraine, constipation, sinus, log a symptom, my symptoms]
@@ -22,7 +22,20 @@ works in chat, in live conversation and hands-free.
 
 ## Where to find it
 
-Just tell me, or ask me. There's no screen for it yet.
+On the **Health** page, the **Symptoms** card shows what's still going, with
+**It's over** to end it now, and a button for each symptom you log most. Tap one,
+or **Something else**, to say how bad it is and when it started.
+
+**History** on that card opens the Symptoms page:
+
+- A calendar colored by the worst symptom each day. Tap a day to see it or to
+  log something you missed.
+- **How often**: days and times for each symptom over the last 30 days, 90 days
+  or year. Tap one to see only that.
+- **History**: tap an entry to change it, or the bin to remove it. **Undo** shows
+  at the top right after.
+
+Or just tell me.
 
 ## When it doesn't work
 
@@ -31,7 +44,7 @@ Just tell me, or ask me. There's no screen for it yet.
 
 ## Limits
 
-- When I answer questions I see the last 30 days. I can change one up to a year back.
+- When I answer questions I see the last 30 days. The page shows the last year, and I can change one up to a year back.
 - It's a record, not a diagnosis. I don't say what caused anything.
 - It's separate from the family health watch, which the family shares. Someone
   else being sick goes there, not here.
@@ -40,9 +53,10 @@ Just tell me, or ask me. There's no screen for it yet.
 
 **Never sent to a model.**
 
+- Screen: `../../../companion/src/components/SymptomsPage.tsx` (`/health/symptoms`), the Health card and shared parts in `SymptomParts.tsx`, the form in `SymptomForm.tsx`, counting in `symptomMath.ts`, `../../../companion/src/api/symptoms.ts`
 - Backend: `src/services/symptomLog.js`, `src/controllers/symptomLog.js`
 - Migration: `db/migrations/0137_symptom_log.up.sql` — `symptom_log`
 - Routes (`src/routes/companion.js`): `GET|POST /api/v1/dashboard/health/symptoms`, `PATCH|DELETE /dashboard/health/symptoms/:uuid`
 - Chat (owner-authorized 2026-12-12): `log_symptom`, `update_symptom` (both may be standing), `remove_symptom` in `src/services/actions/healthActions.js`, decided in `src/services/healthChat.js`. Read through `symptomLog.buildContext` (chat when `matches`; the live `health` source). Rows she writes have `source = 'chat'`.
 - Tests: `src/services/symptomLog.test.js`, `src/services/healthChat.test.js`
-- Notes: dates are the person's local dates, like `nutrition_entry.eaten_on`, so the two line up by day. `ended_on` NULL is ongoing; a POST with no end is over the same day unless `ongoing: true`. Kinds are plain strings in `KINDS`, so a new one needs no migration. Not built: a screen, and the correlation study, whose natural home is `src/services/research/`.
+- Notes: dates are the person's local dates, like `nutrition_entry.eaten_on`, so the two line up by day. `ended_on` NULL is ongoing; a POST with no end is over the same day unless `ongoing: true`. Kinds are plain strings in `KINDS`, so a new one needs no migration. Not built: the correlation study, whose natural home is `src/services/research/`.
