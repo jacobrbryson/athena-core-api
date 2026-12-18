@@ -537,8 +537,13 @@ async function nutrition(profileId, { today } = {}) {
 		const those = entries.filter((e) => e.eaten_on === date);
 		return { date, logged: those.length > 0, totals: totalsOf(those), nutrients: nutrients.sums(those, isFood) };
 	});
-	const [recent, disliked] = await Promise.all([recentFoods(profileId, starred), dislikes(profileId)]);
-	return { date: day, entries: todays, totals: totalsOf(todays), nutrients: nutrients.sums(todays, isFood), days, favorites: starred, recent, dislikes: disliked };
+	const [recent, disliked, tasteTest] = await Promise.all([
+		recentFoods(profileId, starred),
+		dislikes(profileId),
+		// The Taste Test (12-17): a child's ratings and try list, for their parent's page.
+		require("./guardianMissions/taste").summary(profileId).catch(() => null),
+	]);
+	return { date: day, entries: todays, totals: totalsOf(todays), nutrients: nutrients.sums(todays, isFood), days, favorites: starred, recent, dislikes: disliked, ...(tasteTest ? { tasteTest } : {}) };
 }
 
 const HISTORY_MAX_DAYS = 92;

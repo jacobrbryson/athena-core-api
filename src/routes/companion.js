@@ -220,6 +220,9 @@ router.delete('/dashboard/health/favorites/:uuid', requireAuth, healthPlan.remov
 router.post('/dashboard/health/favorites/:uuid/log', requireAuth, express.json({ limit: '1kb' }), healthPlan.logFavorite);
 // Kids' food logs and disliked foods (2026-12-17). Every food route also takes ?for=<child uuid> for a parent.
 router.post('/dashboard/health/nutrition/:uuid/repeat', requireAuth, express.json({ limit: '1kb' }), healthPlan.repeatEntry);
+router.get('/dashboard/health/taste', requireAuth, healthPlan.tasteState);
+router.post('/dashboard/health/taste/foods/:key', requireAuth, express.json({ limit: '1kb' }), healthPlan.tasteRate);
+router.get('/dashboard/health/taste/foods/:key/image', requireAuth, healthPlan.tasteImage);
 router.post('/dashboard/health/dislikes', requireAuth, express.json({ limit: '1kb' }), healthPlan.saveDislike);
 router.delete('/dashboard/health/dislikes/:uuid', requireAuth, healthPlan.removeDislike);
 router.get('/dashboard/health/kids', requireAuth, healthPlan.kids);

@@ -3,6 +3,9 @@ const healthPlan = require("../services/healthPlan");
 const foodScan = require("../services/foodScan");
 const foodSearch = require("../services/foodSearch");
 const familyFood = require("../services/familyFood");
+const taste = require("../services/guardianMissions/taste");
+const pool = require("../helpers/db");
+const nameOf = async (profileId) => (await pool.query("SELECT full_name FROM profile WHERE id = ?", [profileId]))[0][0]?.full_name || "";
 
 /**
  * The Health page's plan: training program, nutrition targets and food log.
@@ -180,6 +183,22 @@ module.exports = {
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });
 	}, kid),
 	/** The children whose food logs this adult keeps, for the Health and Family pages. */
+	// The Great Taste Quest for a grown-up (owner, 12-17): their own answers only, no mission, no badge.
+	tasteState: handler("load the Taste Quest", async (profileId, req, res, target) => {
+		if (target.view !== "own") return res.status(403).json({ success: false, message: "The Taste Quest is your own; a child plays theirs on their tablet." });
+		return res.json({ taste: await taste.adultState(profileId, await nameOf(profileId)) });
+	}),
+	tasteRate: handler("save that answer", async (profileId, req, res, target) => {
+		if (target.view !== "own") return res.status(403).json({ success: false, message: "The Taste Quest is your own; a child plays theirs on their tablet." });
+		return res.json({ taste: await taste.adultRate(profileId, await nameOf(profileId), req.params.key, req.body || {}) });
+	}),
+	tasteImage: handler("load that picture", async (profileId, req, res) => {
+		const img = await taste.foodImage(req.params.key);
+		if (!img) return res.status(404).end();
+		res.set("Content-Type", img.mime);
+		res.set("Cache-Control", "private, max-age=604800");
+		return res.end(img.bytes);
+	}),
 	kids: handler("load your kids", async (profileId, req, res, target) => {
 		if (target.view !== "own") return res.status(400).json({ success: false, message: "Ask from your own account." });
 		return res.json({ kids: (await familyFood.kidsOf(profileId)).map((k) => ({ uuid: k.uuid, name: k.name, first_name: k.firstName })) });

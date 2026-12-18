@@ -231,7 +231,7 @@ const kidSteps = async (actor) => {
   const planOf = (row) => (typeof row.plan === 'string' ? JSON.parse(row.plan) : row.plan);
   return {
     ready: ready.map((m) => ({ uuid: m.uuid, title: story.forKid(planOf(m), { title: m.title }).mission })),
-    steps: rows.map((r) => ({ uuid: r.uuid, ...story.forKid(planOf(r), { planKey: r.plan_key, title: r.mission, instruction: r.instruction }), place: r.place, proof: r.proof_required, dueAt: r.due_at })),
+    steps: rows.map((r) => ({ uuid: r.uuid, ...story.forKid(planOf(r), { planKey: r.plan_key, title: r.mission, instruction: r.instruction }), place: r.place, proof: r.proof_required, dueAt: r.due_at, game: planOf(r).game?.kind || null })),
     // What they really helped with, for a while after it ended, however it ended.
     reveals: ended.map((m) => ({ uuid: m.uuid, ...planOf(m)?.story })).filter((m) => m.reveal).map(({ uuid, title, reveal }) => ({ uuid, title, reveal })),
   };
@@ -371,6 +371,22 @@ const ispyPhoto = asKid(async (req, res, { actor }) => {
   const { buf, type } = await ispy.roundPhoto(actor, req.params.uuid);
   res.set('Content-Type', type);
   return res.send(buf);
+});
+
+// The Taste Test (12-17): a kid rates 100 foods on their own tablet.
+const taste = require('../services/guardianMissions/taste');
+const tasteState = asKid(async (req, res, { actor }) => res.json({ taste: actor ? await taste.state(actor) : null }));
+const tasteRate = asKid(async (req, res, { actor }) => {
+  if (!actor) return res.status(409).json({ success: false, message: "There's no Taste Quest going right now." });
+  return res.json({ taste: await taste.rate(actor, req.params.key, req.body || {}) });
+});
+/** A food's picture: only the 100 on the list, painted once and shared. */
+const tasteImage = asKid(async (req, res) => {
+  const img = await taste.foodImage(req.params.key);
+  if (!img) return res.status(404).json({ success: false, message: 'Not on the list.' });
+  res.set('Content-Type', img.mime);
+  res.set('Cache-Control', 'private, max-age=604800');
+  return res.send(img.bytes);
 });
 
 /**
@@ -798,4 +814,4 @@ const testCapability = asParent(async (req, res, { familyId, actor }) => {
   return res.json({ result: { ok: result.ok, error: result.error || null, latencyMs: result.latencyMs }, overview: await missions.overview(familyId) });
 });
 
-module.exports = { schedule, kidRelay, ispyDemoGuess, ispyDemoClue, ispyGiveClue, ispyAskClue, ispyDemoPick, ispyDemoCheck, ispyState, ispyRetry, ispySpy, ispyAthena, ispyJudge, ispyGuess, ispyReveal, ispyPhoto, kidHome, kidPhoto, kidSeen, kidCode, kidDone, kidGo, myPhoto, myGo, saveVoice, whoSpoke, invite, invitations, answerInvite, leaveMission, setSwitch, handoff, addZone, retireZone, addTemplate, retireTemplate, startTemplated, planningOverview, draft, revise, decideWish, go, tick, setCode, look, finish, submitCode, mySteps, mySeen, myCode, myDone, consentOverview, agree, withdraw, myConsent, myAgree, myWithdraw, cameras, testCapability, overview, saveControl, saveCapability, saveRecipient, saveSkill, approve, decline, stop, stopEverything, pause, requestScout, reply, photo, verify, send };
+module.exports = { schedule, kidRelay, tasteState, tasteRate, tasteImage, ispyDemoGuess, ispyDemoClue, ispyGiveClue, ispyAskClue, ispyDemoPick, ispyDemoCheck, ispyState, ispyRetry, ispySpy, ispyAthena, ispyJudge, ispyGuess, ispyReveal, ispyPhoto, kidHome, kidPhoto, kidSeen, kidCode, kidDone, kidGo, myPhoto, myGo, saveVoice, whoSpoke, invite, invitations, answerInvite, leaveMission, setSwitch, handoff, addZone, retireZone, addTemplate, retireTemplate, startTemplated, planningOverview, draft, revise, decideWish, go, tick, setCode, look, finish, submitCode, mySteps, mySeen, myCode, myDone, consentOverview, agree, withdraw, myConsent, myAgree, myWithdraw, cameras, testCapability, overview, saveControl, saveCapability, saveRecipient, saveSkill, approve, decline, stop, stopEverything, pause, requestScout, reply, photo, verify, send };

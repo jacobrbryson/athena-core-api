@@ -290,14 +290,20 @@ async function withLogged(profileId, prefs) {
 		const [[me], kids] = await Promise.all([pool.query("SELECT full_name FROM profile WHERE id = ?", [profileId]), familyFood.kidsOf(profileId)]);
 		const people = [{ profileId, name: familyFood.firstName(me[0]?.full_name) }, ...kids.map((k) => ({ profileId: k.profileId, name: k.firstName }))].filter((p) => p.name);
 		for (const person of people) {
-			const [stars, dislikes] = await Promise.all([healthPlan.favorites(person.profileId), healthPlan.dislikes(person.profileId)]);
-			if (!stars.length && !dislikes.length) continue;
+			const [stars, dislikes, taste] = await Promise.all([
+				healthPlan.favorites(person.profileId),
+				healthPlan.dislikes(person.profileId),
+				// The Taste Test (12-17): 4-5 stars are loves; a 1 is already on their dislikes.
+				require("../guardianMissions/taste").summary(person.profileId).catch(() => null),
+			]);
+			if (!stars.length && !dislikes.length && !taste?.loves.length) continue;
 			let pref = out.find((p) => norm(p.name.split(/\s+/)[0]) === norm(person.name));
 			if (!pref) out.push((pref = { uuid: null, name: person.name, loves: [], avoids: [] }));
 			const add = (list, labels, max) => {
 				for (const l of labels) if (list.length < max && !list.some((x) => norm(x) === norm(l))) list.push(l);
 			};
 			add(pref.loves, stars.map((f) => f.label), 12);
+			add(pref.loves, taste?.loves || [], 16);
 			add(pref.avoids, dislikes.map((d) => d.label), 16);
 		}
 	} catch (err) {

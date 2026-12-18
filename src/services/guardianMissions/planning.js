@@ -135,8 +135,16 @@ function validateSafety(plan, actorKinds = {}) {
  * ignored. `allowGuest` is for a plan a person wrote: a model can never point a
  * camera check at someone outside the family.
  */
-/** A game a plan is played through (I Spy, 11-23): its kind, rounds to finish, and who takes turns. */
+/**
+ * A game a plan is played through (I Spy, 11-23): its kind, rounds to finish,
+ * and who takes turns. The Taste Test (12-17) is each kid alone through a
+ * fixed list of foods; its "rounds" are the foods.
+ */
 function normalizeGame(raw) {
+	if (raw?.kind === "taste") {
+		const players = (Array.isArray(raw.players) ? raw.players : []).map((k) => String(k)).filter((k) => /^[a-z0-9_-]{1,40}$/.test(k)).slice(0, 6);
+		return players.length ? { kind: "taste", rounds: 100, players } : null;
+	}
 	if (raw?.kind !== "ispy") return null;
 	const rounds = Math.min(50, Math.max(1, Math.round(Number(raw.rounds) || 12)));
 	const players = (Array.isArray(raw.players) ? raw.players : []).map((k) => String(k)).filter((k) => /^[a-z0-9_-]{1,40}$/.test(k)).slice(0, 6);

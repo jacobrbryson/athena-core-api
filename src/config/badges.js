@@ -1,5 +1,5 @@
 /**
- * Mission badges (owner, 11-24): the six that exist so far. The five Guardians-
+ * Mission badges (owner, 11-24): the six that existed then, plus Taste Tester (12-17). The five Guardians-
  * app missions are adventure-wide, by mission key; I Spy is Athena's mission,
  * by id, and the first badge she earns herself ("First Sight").
  *
@@ -50,6 +50,13 @@ const BADGES = [
 		name: "First Sight",
 		story: "Twelve rounds of I Spy with the tablet cameras: the first time Athena saw the world through a Guardian's eyes, and the first badge she ever earned.",
 		emblem: "a wide open eye whose pupil is a glowing cyan camera lens, set over a golden sunrise horizon above a lake with a distant castle. The rim band carries twelve gold stars exactly where the twelve numbers of a clock would be, and nothing else. The badge is a clock face of 12 stars",
+	},
+	{
+		key: "taste-tester",
+		missionTitle: "The Great Taste Quest",
+		name: "Taste Tester",
+		story: "You rated one hundred foods for Athena, and told her which ones you want to try next.",
+		emblem: "a small round wicker picnic basket overflowing with colourful fruit and vegetables, strawberries, a carrot, a broccoli floret, an apple, and a slice of pizza, with five gold stars arched above it",
 	},
 ];
 

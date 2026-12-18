@@ -3,6 +3,8 @@ jest.mock('../helpers/actor', () => ({ resolveActor: jest.fn() }));
 jest.mock('../services/healthPlan', () => ({ nutrition: jest.fn(), saveTargets: jest.fn(), addEntry: jest.fn(), history: jest.fn(), starEntry: jest.fn(), saveFavorite: jest.fn(), favoriteImage: jest.fn() }));
 jest.mock('../services/foodScan', () => ({ describe: jest.fn(), scan: jest.fn() }));
 jest.mock('../services/foodSearch', () => ({ search: jest.fn() }));
+jest.mock('../services/guardianMissions/taste', () => ({ adultState: jest.fn(), adultRate: jest.fn(), foodImage: jest.fn() }));
+jest.mock('../helpers/db', () => ({ query: jest.fn(async () => [[{ full_name: 'Ross Bryson' }]]) }));
 jest.mock('../services/familyFood', () => ({ ...jest.requireActual('../services/familyFood'), kidFor: jest.fn(), kidsOf: jest.fn(), isChild: jest.fn() }));
 const { resolveActor } = require('../helpers/actor');
 const healthPlan = require('../services/healthPlan');
@@ -73,4 +75,19 @@ test('a non-adult who is not a child profile gets nothing', async () => {
   resolveActor.mockResolvedValue({ profileId: 9, audience: 'teen' });
   familyFood.isChild.mockResolvedValue(false);
   expect((await call(c.day, { query: { date: '2026-12-17' } })).statusCode).toBe(403);
+});
+
+test('a grown-up plays their own Taste Quest, never a child\'s, and a child is turned away', async () => {
+  const taste = require('../services/guardianMissions/taste');
+  taste.adultRate.mockResolvedValue({ done: 1 });
+  resolveActor.mockResolvedValue({ profileId: 1, audience: 'adult' });
+  const res = await call(c.tasteRate, { params: { key: 'pizza' }, body: { answer: 'rated', rating: 5 } });
+  expect(taste.adultRate).toHaveBeenCalledWith(1, 'Ross Bryson', 'pizza', { answer: 'rated', rating: 5 });
+  expect(res.body).toEqual({ taste: { done: 1 } });
+  familyFood.kidFor.mockResolvedValue(KID);
+  expect((await call(c.tasteRate, { query: { for: KID.uuid }, params: { key: 'pizza' }, body: { answer: 'never' } })).statusCode).toBe(403);
+  resolveActor.mockResolvedValue({ profileId: 3, audience: 'child' });
+  familyFood.isChild.mockResolvedValue(true);
+  expect((await call(c.tasteState)).statusCode).toBe(403);
+  expect(taste.adultRate).toHaveBeenCalledTimes(1);
 });
