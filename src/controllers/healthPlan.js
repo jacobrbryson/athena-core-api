@@ -13,8 +13,8 @@ const nameOf = async (profileId) => (await pool.query("SELECT full_name FROM pro
  *   - an adult's own, by default;
  *   - one of their children's, with `?for=<child uuid>` (a parent keeping a
  *     child's food log, 2026-12-17; familyFood.kidFor checks the family);
- *   - a child's own, from their kid Base, only on the routes marked `kid`,
- *     and answered through familyFood.kidView: no numbers on a child's screen.
+ *   - a child's own: none since 2026-12-18 (owner: kids don't log food). The
+ *     kid branch (familyFood.kidView, no numbers) stays for a route that opts in.
  */
 
 function failed(res, err, what) {
@@ -69,7 +69,10 @@ const handler = (what, fn, opts = {}) => async (req, res) => {
 		return failed(res, err, what);
 	}
 };
-const kid = { kid: true };
+// Kids no longer log food themselves (owner, 12-18): every handler here is
+// grown-ups only. A parent still keeps a child's log with ?for=. A kid's only
+// food activity is the Taste Quest (/guardian-missions/kid/taste). The kid
+// branches below stay so turning a route back on is one `{ kid: true }`.
 /** What a child may send when logging: no numbers of their own (water aside). */
 const KID_FIELDS = ["eaten_on", "today", "portions", "text", "imageBase64", "mimeType", "barcode", "entry", "label", "water_oz"];
 const bodyOf = (req, target) => {
@@ -99,20 +102,20 @@ module.exports = {
 		}
 		await healthPlan.addEntry(profileId, body);
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: body.today || body.eaten_on }) });
-	}, kid),
+	}),
 	/** Log one of their entries again ("same as yesterday"). */
 	repeatEntry: handler("log that", async (profileId, req, res, target) => {
 		const body = bodyOf(req, target);
 		if (!(await healthPlan.repeatEntry(profileId, req.params.uuid, { eaten_on: body.eaten_on, portions: body.portions }))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: body.today || body.eaten_on }) });
-	}, kid),
+	}),
 	/** One day's food log, for paging back through past days. Never ahead of the person's today. */
 	day: handler("load that day", async (profileId, req, res) => {
 		const { date, today } = req.query;
 		if (typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(date))) return res.status(400).json({ success: false, message: "A date (YYYY-MM-DD) is required." });
 		if (typeof today === "string" && date > today) return res.status(400).json({ success: false, message: "That day hasn't happened yet." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: date }) });
-	}, kid),
+	}),
 	/** The Nutrition page: today, the targets, and up to three months of days and entries. */
 	history: handler("load your nutrition", async (profileId, req, res) => res.json(await healthPlan.history(profileId, { today: req.query.today, days: req.query.days }))),
 	updateEntry: handler("save that", async (profileId, req, res) => {
@@ -123,14 +126,14 @@ module.exports = {
 		const body = bodyOf(req, target);
 		const { entry, how, note } = await foodScan.scan(profileId, body);
 		return res.status(201).json({ entry, how, note, nutrition: await healthPlan.nutrition(profileId, { today: body.today || body.eaten_on }) });
-	}, kid),
+	}),
 	/** The Log Food window's search bar. */
 	searchFoods: handler("search foods", async (profileId, req, res) => res.json(await foodSearch.search(profileId, req.query.q))),
 	describe: handler("look that up", async (profileId, req, res, target) => {
 		const body = bodyOf(req, target);
 		const { entry, how, note } = await foodScan.describe(profileId, body);
 		return res.status(201).json({ entry, how, note, nutrition: await healthPlan.nutrition(profileId, { today: body.today || body.eaten_on }) });
-	}, kid),
+	}),
 	/** Star a food: its numbers, or `entry`: one of their logged foods as it was logged (the only way a child stars one). */
 	saveFavorite: handler("star that", async (profileId, req, res, target) => {
 		const body = bodyOf(req, target);
@@ -140,7 +143,7 @@ module.exports = {
 			return res.status(400).json({ success: false, message: "Star one of the foods you logged." });
 		} else await healthPlan.saveFavorite(profileId, body);
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: body.today }) });
-	}, kid),
+	}),
 	updateFavorite: handler("save that favorite", async (profileId, req, res) => {
 		if (!(await healthPlan.updateFavorite(profileId, req.params.uuid, req.body || {}))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today }) });
@@ -148,7 +151,7 @@ module.exports = {
 	/** A favorite's picture: stored, or painted on first view (a few seconds). */
 	favoriteImage: async (req, res) => {
 		try {
-			const target = await whose(req, res, kid);
+			const target = await whose(req, res);
 			if (!target) return;
 			const img = await healthPlan.favoriteImage(target.profileId, req.params.uuid);
 			if (!img) return res.status(404).end();
@@ -164,24 +167,24 @@ module.exports = {
 	removeFavorite: handler("unstar that", async (profileId, req, res) => {
 		if (!(await healthPlan.removeFavorite(profileId, req.params.uuid))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });
-	}, kid),
+	}),
 	logFavorite: handler("log that", async (profileId, req, res) => {
 		if (!(await healthPlan.logFavorite(profileId, req.params.uuid, { eaten_on: req.body?.eaten_on, portions: req.body?.portions }))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today || req.body?.eaten_on }) });
-	}, kid),
+	}),
 	removeEntry: handler("remove that", async (profileId, req, res) => {
 		if (!(await healthPlan.removeEntry(profileId, req.params.uuid))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });
-	}, kid),
+	}),
 	/** Disliked foods (0139): mark one, or take the mark off. Answered with the day, which carries the list. */
 	saveDislike: handler("mark that", async (profileId, req, res) => {
 		await healthPlan.saveDislike(profileId, req.body || {});
 		return res.status(201).json({ nutrition: await healthPlan.nutrition(profileId, { today: req.body?.today }) });
-	}, kid),
+	}),
 	removeDislike: handler("unmark that", async (profileId, req, res) => {
 		if (!(await healthPlan.removeDislike(profileId, req.params.uuid))) return res.status(404).json({ success: false, message: "Not found." });
 		return res.json({ nutrition: await healthPlan.nutrition(profileId, { today: req.query.today }) });
-	}, kid),
+	}),
 	/** The children whose food logs this adult keeps, for the Health and Family pages. */
 	// The Great Taste Quest for a grown-up (owner, 12-17): their own answers only, no mission, no badge.
 	tasteState: handler("load the Taste Quest", async (profileId, req, res, target) => {

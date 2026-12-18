@@ -43,8 +43,9 @@ try?"). A parent can't answer for a child; each kid plays their own.
 
 - **A kid:** once a grown-up has pressed Go, the quest is in **Your move** on
   Base: tap "I'm on it!", then **Play the Taste Quest**. It's also on the
-  **Food** tab as **The Great Taste Quest**, which stays there after they've
-  finished, so they can go back and change answers.
+  **Food** tab, which is all about the quest: how far they've got, a button in,
+  and their five-star foods and try list. It stays after they've finished, so
+  they can go back and change answers.
 - **A grown-up, for themselves:** Health → Nutrition → **Manage**, the
   **Favorites** tab: **The Great Taste Quest** panel above Disliked foods has
   **Play the Taste Quest** (then **Keep going** or **Change my answers**).

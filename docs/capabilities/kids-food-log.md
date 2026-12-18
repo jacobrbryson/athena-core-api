@@ -1,8 +1,8 @@
 ---
 id: kids-food-log
 title: Kids' food logs and disliked foods
-summary: Parents keep each child's food log, targets, favorites and dislikes; kids log their own food and water from the Food tab of their Base, with no numbers.
-where: Parents — Health → Nutrition → Manage, then the Me / child buttons at the top (or a child's page under Family → "food log"); kids — the Food tab on their Base
+summary: Parents keep each child's food log, targets, favorites and dislikes; kids don't log food themselves. Anyone can keep disliked foods.
+where: Parents — Health → Nutrition → Manage, then the Me / child buttons at the top (or a child's page under Family → "food log")
 status: partial
 surfaces: [companion]
 audiences: [adult, child]
@@ -22,11 +22,10 @@ can also ask me in chat, "Thomas had a PB&J for lunch", and I'll put it on a
 card for you to approve before I log it to his food log. I only ever log to
 your own children's logs.
 
-For a kid: you have a Food tab on your Base. Tell me what you ate, or take a
-picture, and I'll write it down. Tap one of your favorites or something you
-had before to log it again. Tap + 1 cup for each cup of water. Tap the star to
-make a food a favorite, and add the foods you don't like. Your grown-up can see
-your food log too.
+Kids don't log food themselves; that was the family's choice (12-18). If a kid
+tells me what they ate, I don't write it down. I tell them to let their
+grown-up know. Their Food tab on Base is for the Great Taste Quest instead
+(see `taste-quest`), where they rate foods and pick ones to try.
 
 Anyone, adult or kid, can keep a list of disliked foods. Meal ideas on the
 Provisions page steer around everyone's dislikes and lean toward their
@@ -40,10 +39,8 @@ favorites, and food search marks a food whose name has a disliked one in it.
   Overview, Log Food, Favorites (with **Disliked foods** under it), Meals,
   Targets and Reports. A child's own page under Family → People also has a
   "*Name*'s food log" button.
-- **A kid:** the **Food** button 🍎 on the left of your Base. **Today** and
-  **Yesterday** switch the day.
 - **Disliked foods:** the Favorites tab of the Nutrition page (yours or a
-  child's), or **I don't like** on a kid's Food tab.
+  child's). A kid's 1-star answers in the Taste Quest land there too.
 
 ## When it doesn't work
 
@@ -57,11 +54,9 @@ favorites, and food search marks a food whose name has a disliked one in it.
 
 ## Limits
 
-- A kid's own Food tab never shows calories, macros, nutrients or targets.
-  Those are on the parent's view only. That was the family's choice, so I don't
-  read a child their numbers either.
-- A kid can't type in numbers, edit a logged food's numbers, or change
-  targets. They can remove a food and log it again.
+- A kid can't log, see, change or remove anything in a food log, their own
+  included. Calories, macros, nutrients and targets are on the parent's view
+  only, and I don't read a child their numbers.
 - In chat I log food for a child only when a parent asks, always with an
   approve card, never by a standing approval. I can't fix or remove a child's
   logged food by talking; that's done on the page.
@@ -81,7 +76,8 @@ favorites, and food search marks a food whose name has a disliked one in it.
   but water from what a child is sent.
 - Routes: every food route in `src/routes/companion.js` takes `?for=<child
   uuid>`. `src/controllers/healthPlan.js` `whose()` resolves own / parent /
-  kid; handlers marked `kid` are the only ones a child may call. New routes:
+  kid; since 12-18 no handler opts a child in (`{ kid: true }`), so a kid's
+  sign-in gets 403 on every one. New routes:
   `POST /dashboard/health/nutrition/:uuid/repeat`, `POST|DELETE
   /dashboard/health/dislikes`, `GET /dashboard/health/kids`.
 - Service: `src/services/healthPlan.js` `repeatEntry`, `starEntry`, `dislikes`,
@@ -95,7 +91,7 @@ favorites, and food search marks a food whose name has a disliked one in it.
 - Companion: `../../../companion/src/components/NutritionPage.tsx` (Me / child switch,
   `?kid=`, Disliked foods panel), `../../../companion/src/api/healthPlan.ts`
   (`healthPlanApiFor`, `HealthPlanApiContext`), `../../../companion/src/components/KidFood.tsx`
-  (kid Food tab, `/food`), `../../../companion/src/components/KidHome.tsx`.
+  (kid Food tab, `/food`, Taste Quest only since 12-18), `../../../companion/src/components/KidHome.tsx`.
 - Tests: `src/services/familyFood.test.js`, `src/controllers/healthPlan.test.js`,
   `src/services/foodLog.test.js` (log_kid_food), `src/services/healthPlan.test.js`
   (dislikes, repeat).
