@@ -1,5 +1,6 @@
 # Capability ledger
 
+- 2026-12-17 — Piano Quest: two more public-domain songs, the William Tell Overture galop (treble, level 5) and Holst's Mars, the Bringer of War (bass, level 7); the family asked for two copyrighted themes and these stand in — `piano-quest.md` (status: partial)
 - 2026-12-17 — The Great Taste Quest: a Guardians mission where Thomas and Skylar each rate 100 pictured foods 1-5, "want to try" or "never had it", with Athena's authored lines along the way; a 1 becomes a dislike, 4-5 count as loves for meal ideas, the try list shows on the child's Nutrition page, and finishing earns the Taste Tester badge. Opens Fri 12-18 9:00 AM. Grown-ups can play their own from the Nutrition page's Favorites tab (no mission, no badge). Needs migration 0140 before deploy — `taste-quest.md` (status: partial)
 - 2026-12-17 — Kids' food logs: a parent opens each child's food log from the Nutrition page (Me / child buttons) with every function and their own targets, and can ask Athena to log a child's food (approve card, parents only); kids log their own food and water from a new Food tab on their Base, with no numbers shown; anyone can keep disliked foods, which meal ideas avoid and food search marks. Needs migration 0139 before deploy — `kids-food-log.md`, `training-and-nutrition.md`, `kid-base.md` (status: partial)
 

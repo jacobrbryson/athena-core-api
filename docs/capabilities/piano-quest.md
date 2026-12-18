@@ -31,7 +31,10 @@ the staff and they tap its key on the piano at the bottom of the screen.
 - **Songs.** 🎵 Songs lists old favourites, each unlocked once they can read all
   its notes: Hot Cross Buns at level 1, then Mary Had a Little Lamb, Ode to Joy,
   Jingle Bells, When the Saints Go Marching In, Twinkle Twinkle Little Star,
-  London Bridge, Row Row Row Your Boat, and two low ones for the bass clef. The
+  London Bridge, Row Row Row Your Boat, the William Tell Overture (from level
+  5), and three low ones for the bass clef, the last being Holst's Mars, the
+  Bringer of War (from level 7). Every song is public domain, so I can't add
+  one that's still under copyright (a film or TV theme, say). The
   notes scroll along the staff, each right key plays the next note of the tune,
   and at the end the whole song plays back. A song they've finished gets a ⭐.
 - It all runs on the tablet: the piano sound is made on the device, so it
