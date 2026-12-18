@@ -1,4 +1,4 @@
-jest.mock('./healthPlan', () => ({ searchLogged: jest.fn(async () => []) }));
+jest.mock('./healthPlan', () => ({ searchLogged: jest.fn(async () => []), dislikes: jest.fn(async () => []), isDisliked: jest.fn(() => false) }));
 jest.mock('./secrets', () => ({ getSecret: jest.fn() }));
 const healthPlan = require('./healthPlan');
 const secrets = require('./secrets');

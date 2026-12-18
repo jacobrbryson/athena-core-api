@@ -75,6 +75,11 @@ then nutrition, the program's week, progress (weight, body fat, strength and
 cardio minutes) and a wellness read, in that order. When you
 ask me about your workout or what you've eaten, I can read all of it.
 
+Beside favorites you can keep a list of disliked foods (Nutrition page →
+Favorites → Disliked foods). Meal ideas steer around them, and search marks a
+food that has one in its name. A parent can open each child's food log from
+the same page; see the kids' food log capability.
+
 ## Where to find it
 
 Open the Health page from the sidebar (or Dashboards in the bottom bar on a phone).

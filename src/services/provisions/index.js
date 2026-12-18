@@ -276,6 +276,36 @@ async function preferences(profileId) {
 	return parsePreferences(rows);
 }
 
+/**
+ * Saved preferences plus what the food logs say (2026-12-17): each person's
+ * starred foods as loves and marked dislikes as avoids, for the caller and
+ * the children whose logs they keep. For the ideas and their tags only; the
+ * page's preference editor still shows and saves the memories alone.
+ */
+async function withLogged(profileId, prefs) {
+	const out = prefs.map((p) => ({ ...p, loves: [...p.loves], avoids: [...p.avoids] }));
+	try {
+		const healthPlan = require("../healthPlan");
+		const familyFood = require("../familyFood");
+		const [[me], kids] = await Promise.all([pool.query("SELECT full_name FROM profile WHERE id = ?", [profileId]), familyFood.kidsOf(profileId)]);
+		const people = [{ profileId, name: familyFood.firstName(me[0]?.full_name) }, ...kids.map((k) => ({ profileId: k.profileId, name: k.firstName }))].filter((p) => p.name);
+		for (const person of people) {
+			const [stars, dislikes] = await Promise.all([healthPlan.favorites(person.profileId), healthPlan.dislikes(person.profileId)]);
+			if (!stars.length && !dislikes.length) continue;
+			let pref = out.find((p) => norm(p.name.split(/\s+/)[0]) === norm(person.name));
+			if (!pref) out.push((pref = { uuid: null, name: person.name, loves: [], avoids: [] }));
+			const add = (list, labels, max) => {
+				for (const l of labels) if (list.length < max && !list.some((x) => norm(x) === norm(l))) list.push(l);
+			};
+			add(pref.loves, stars.map((f) => f.label), 12);
+			add(pref.avoids, dislikes.map((d) => d.label), 16);
+		}
+	} catch (err) {
+		if (err?.code !== "ER_NO_SUCH_TABLE") console.warn(`[provisions] logged preferences: ${err.message}`);
+	}
+	return out;
+}
+
 async function storedIdeas(profileId) {
 	const [rows] = await pool.query(
 		"SELECT uuid, slug, title, meal, minutes, ingredients, loved_by, blurb, saved, generated_at FROM athena_meal_idea WHERE profile_id = ? ORDER BY saved DESC, generated_at DESC, id LIMIT 40",
@@ -318,7 +348,8 @@ async function summary(profileId, now = Date.now()) {
 		if (!missingTable(err)) throw err;
 		ideasStatus = "not_migrated";
 	}
-	const ideas = ideaRows.map((r) => present(r, stockWords, prefs));
+	const tagPrefs = await withLogged(profileId, prefs);
+	const ideas = ideaRows.map((r) => present(r, stockWords, tagPrefs));
 	const newest = ideaRows.reduce((t, r) => Math.max(t, new Date(r.generated_at).getTime()), 0);
 	const due = markSeen(restock(events, food, now), photo.fresh);
 	return {
@@ -355,7 +386,7 @@ function ideasPrompt({ regulars, outOf, bought, staples, prefs, saved, seen = []
 		prefs.length ? `Food preferences: ${JSON.stringify(prefs.map((p) => ({ name: p.name, loves: p.loves, avoids: p.avoids })))}` : "",
 		saved.length ? `Already saved (don't repeat): ${JSON.stringify(saved)}` : "",
 		"",
-		"Return 16 ideas: 10 dinners, 2 lunches, 2 breakfasts, 2 snacks. Mostly things they can make from their regulars; a few may need one or two items. Favour easy weeknight food. Never include something a person avoids in a dish named for them.",
+		"Return 16 ideas: 10 dinners, 2 lunches, 2 breakfasts, 2 snacks. Mostly things they can make from their regulars; a few may need one or two items. Favour easy weeknight food. Never include something a person avoids in a dish named for them, and favour dishes nobody avoids.",
 		'Return JSON: { "ideas": [ { "title": "<dish name, at most 40 characters>", "meal": "dinner|lunch|breakfast|snack", "minutes": <total minutes, 5-120>, "ingredients": ["<3-10 main ingredients, short plain names like \'chicken\', \'rice\', \'soy sauce\'>"], "loved_by": ["<first names from the preferences whose loves match this dish, else empty>"], "blurb": "<one short line, at most 80 characters>" } ] }',
 	].filter(Boolean).join("\n");
 }
@@ -389,7 +420,7 @@ function refreshIdeas(profileId) {
 	const job = (async () => {
 		const { summary: s } = await foodLists(profileId);
 		const lists = s.lists;
-		const prefs = await preferences(profileId).catch(() => []);
+		const prefs = await withLogged(profileId, await preferences(profileId).catch(() => []));
 		const [staples] = await pool.query(
 			"SELECT memory_value FROM user_memory WHERE profile_id = ? AND deleted_at IS NULL AND category IN ('routine', 'preference') AND (memory_key LIKE '%grocer%' OR memory_key LIKE '%meal%' OR memory_key LIKE '%dinner%' OR memory_value LIKE '%dinner%') LIMIT 6",
 			[profileId]

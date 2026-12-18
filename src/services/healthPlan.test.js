@@ -94,7 +94,8 @@ test('nutrition totals sum the day and fill the week with empty days', async () 
     { uuid: 'b', eaten_on: '2026-10-13', label: 'Shake', calories: 200, protein_g: '40.5', carbs_g: null, fat_g: null, water_oz: '12.0', created_at: new Date() },
     { uuid: 'c', eaten_on: '2026-10-10', label: 'Pasta', calories: 800, protein_g: null, carbs_g: null, fat_g: null, water_oz: null, created_at: new Date() },
   ]]).mockResolvedValueOnce([[{ uuid: 'fav-1', label: 'shake', calories: 200, protein_g: '40.5', carbs_g: null, fat_g: null, water_oz: null, serving: null, barcode: null }]])
-    .mockResolvedValueOnce([[]]);
+    .mockResolvedValueOnce([[]])
+    .mockResolvedValueOnce([[{ uuid: 'd1', label: 'Mushrooms' }]]);
   const n = await healthPlan.nutrition(42, { today: '2026-10-13' });
   expect(n.totals).toEqual({ calories: 500, protein_g: 64.5, carbs_g: 2, fat_g: 20, water_oz: 12 });
   expect(n.entries).toHaveLength(2);
@@ -105,6 +106,7 @@ test('nutrition totals sum the day and fill the week with empty days', async () 
   // A favorite with the same name (any case) stars the entry; an entry without one isn't.
   expect(n.entries.map(e => [e.label, e.favorite, e.source])).toEqual([['Eggs', null, 'manual'], ['Shake', 'fav-1', 'manual']]);
   expect(n.favorites.map(f => f.uuid)).toEqual(['fav-1']);
+  expect(n.dislikes).toEqual([{ uuid: 'd1', label: 'Mushrooms' }]);
 });
 
 test('recent foods are the caller\'s own, distinct by name, newest first, and skip favorites', async () => {
@@ -312,4 +314,37 @@ describe('nutrients', () => {
     await expect(healthPlan.searchLogged(42, '  ')).resolves.toEqual([]);
     expect(db.query).toHaveBeenCalledTimes(1);
   });
+});
+
+test('a dislike matches a whole word in a food name, singular or plural', () => {
+  const list = [{ label: 'Mushrooms' }, { label: 'green beans' }];
+  expect(healthPlan.isDisliked('Mushroom pizza', list)).toBe(true);
+  expect(healthPlan.isDisliked('Sauteed mushrooms', list)).toBe(true);
+  expect(healthPlan.isDisliked('Green bean casserole', list)).toBe(true);
+  expect(healthPlan.isDisliked('Beans and rice', list)).toBe(false);
+  expect(healthPlan.isDisliked('Mushroomy', list)).toBe(false);
+  expect(healthPlan.isDisliked('Toast', [])).toBe(false);
+});
+
+test('dislikes are per person and read as none before the table exists', async () => {
+  db.query.mockRejectedValueOnce(Object.assign(new Error('missing'), { code: 'ER_NO_SUCH_TABLE' }));
+  expect(await healthPlan.dislikes(42)).toEqual([]);
+  db.query.mockResolvedValueOnce([{}]).mockResolvedValueOnce([[{ uuid: 'd1', label: 'Olives' }]]);
+  expect(await healthPlan.saveDislike(42, { label: '  Olives ' })).toEqual([{ uuid: 'd1', label: 'Olives' }]);
+  expect(db.query.mock.calls[1][0]).toContain('INSERT IGNORE INTO nutrition_dislike');
+  expect(db.query.mock.calls[1][1].slice(1)).toEqual([42, 'Olives']);
+  await expect(healthPlan.saveDislike(42, { label: ' ' })).rejects.toMatchObject({ status: 400 });
+  db.query.mockResolvedValueOnce([{ affectedRows: 0 }]);
+  expect(await healthPlan.removeDislike(42, 'someone-elses')).toBe(false);
+  expect(db.query.mock.calls.at(-1)[1]).toEqual(['someone-elses', 42]);
+});
+
+test('repeating an entry logs one serving of it times the portions asked, only from their own log', async () => {
+  db.query.mockResolvedValueOnce([[]]);
+  expect(await healthPlan.repeatEntry(42, 'not-mine', {})).toBeNull();
+  expect(db.query.mock.calls[0][1]).toEqual(['not-mine', 42]);
+  db.query.mockResolvedValueOnce([[{ label: 'Pancakes', calories: 600, protein_g: '12.0', carbs_g: '90.0', fat_g: '18.0', water_oz: null, portions: '2', serving: '1 stack', barcode: null, source: 'described' }]])
+    .mockResolvedValueOnce([{}]);
+  const entry = await healthPlan.repeatEntry(42, 'mine', { eaten_on: '2026-12-17', portions: 1 });
+  expect(entry).toMatchObject({ label: 'Pancakes', calories: 300, protein_g: 6, portions: 1, source: 'manual', eaten_on: '2026-12-17' });
 });

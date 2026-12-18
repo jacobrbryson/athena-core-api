@@ -75,6 +75,28 @@ async function dayOf(profileId, raw, { now = new Date(), back = MAX_BACK_DAYS } 
 async function resolve(profileId, raw = {}, now = new Date()) {
 	// Fails closed: a lookup that throws refuses the proposal.
 	if (!(await adult(profileId))) throw invalid("The food log is for adult accounts");
+	return foodsFor(profileId, raw, { now });
+}
+
+/**
+ * A parent logging a child's food (log_kid_food; owner, 2026-12-17). The
+ * child is named in words and must be one of the parent's own children
+ * (familyFood.kidByName); their foods match the CHILD's starred and recent
+ * ones, and the day is the parent's local day.
+ */
+async function resolveKid(profileId, raw = {}, now = new Date()) {
+	if (!(await adult(profileId))) throw invalid("Only a parent can log a child's food");
+	const familyFood = require("./familyFood");
+	const kid = await familyFood.kidByName(profileId, typeof raw.kid === "string" ? raw.kid.slice(0, 80) : "");
+	if (!kid) {
+		const kids = await familyFood.kidsOf(profileId);
+		throw invalid(kids.length ? `Name one of their children: ${kids.map((k) => k.firstName).join(", ")}` : "They have no child profiles in their family");
+	}
+	return { kid: { uuid: kid.uuid, name: kid.firstName }, ...(await foodsFor(kid.profileId, raw, { now, dayFrom: profileId })) };
+}
+
+/** The foods named, against `profileId`'s own foods; the day is `dayFrom`'s local day (theirs by default). */
+async function foodsFor(profileId, raw = {}, { now = new Date(), dayFrom = profileId } = {}) {
 	const asked = (Array.isArray(raw.foods) ? raw.foods : [raw.foods]).map((f) => (typeof f === "string" ? f.replace(/\s+/g, " ").trim().slice(0, 200) : ""));
 	const names = asked.filter((f) => f.length >= 2);
 	if (!names.length) throw invalid("Say what they ate or drank");
@@ -84,7 +106,7 @@ async function resolve(profileId, raw = {}, now = new Date()) {
 	if (counts.length && counts.length !== asked.length) throw invalid("food_servings needs one number for each food, in the same order");
 	const servings = counts.map(Number).filter((_, i) => asked[i].length >= 2);
 	if (servings.some((n) => !Number.isFinite(n) || n < 0.1 || n > 100)) throw invalid("Servings must be between 0.1 and 100");
-	const { day, today } = await dayOf(profileId, raw.food_day, { now });
+	const { day, today } = await dayOf(dayFrom, raw.food_day, { now });
 
 	const starred = await healthPlan.favorites(profileId);
 	const recent = await healthPlan.recentFoods(profileId, starred);
@@ -106,7 +128,7 @@ const many = (f) => (f.portions ? `${f.portions} servings of ` : "");
 
 function summarize(p) {
 	const one = (f) => many(f) + (f.known ? `${f.label}${f.calories != null ? ` (${Math.round(f.calories * (f.portions || 1))} kcal)` : ""}` : `"${f.label}" (I'll look up the numbers)`);
-	return `Log ${p.foods.map(one).join(", ")}${p.is_today ? "" : ` for ${p.eaten_on}`}`.slice(0, 500);
+	return `Log ${p.foods.map(one).join(", ")}${p.kid ? ` to ${p.kid.name}'s food log` : ""}${p.is_today ? "" : ` for ${p.eaten_on}`}`.slice(0, 500);
 }
 
 /**
@@ -115,7 +137,7 @@ function summarize(p) {
  */
 function sameAs(earlier, params) {
 	if (params.again) return false;
-	const key = (p) => `${p?.eaten_on}|${(p?.foods || []).map((f) => `${norm(f.label)}*${f.portions || 1}`).sort().join("|")}`;
+	const key = (p) => `${p?.kid?.uuid || ""}|${p?.eaten_on}|${(p?.foods || []).map((f) => `${norm(f.label)}*${f.portions || 1}`).sort().join("|")}`;
 	return key(earlier) === key(params);
 }
 
@@ -148,4 +170,14 @@ async function log(profileId, params) {
 	return { ref: done[0].uuid, detail: bits.join(". ") || null };
 }
 
-module.exports = { resolve, summarize, sameAs, log, adult, zoneOf, dayOf, dayIn, addDays, MAX_FOODS, _test: { match, norm } };
+/**
+ * Write a child's foods. The child is checked again now, against the parent
+ * running it: a proposal approved after the child left the family writes nothing.
+ */
+async function logKid(profileId, params) {
+	const kid = await require("./familyFood").kidFor(profileId, params?.kid?.uuid);
+	if (!kid) throw Object.assign(new Error("That child isn't in your family any more"), { status: 403 });
+	return log(kid.profileId, params);
+}
+
+module.exports = { resolve, resolveKid, logKid, summarize, sameAs, log, adult, zoneOf, dayOf, dayIn, addDays, MAX_FOODS, _test: { match, norm } };

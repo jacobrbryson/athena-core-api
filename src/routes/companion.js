@@ -218,6 +218,11 @@ router.patch('/dashboard/health/favorites/:uuid', requireAuth, express.json({ li
 router.get('/dashboard/health/favorites/:uuid/image', requireAuth, healthPlan.favoriteImage);
 router.delete('/dashboard/health/favorites/:uuid', requireAuth, healthPlan.removeFavorite);
 router.post('/dashboard/health/favorites/:uuid/log', requireAuth, express.json({ limit: '1kb' }), healthPlan.logFavorite);
+// Kids' food logs and disliked foods (2026-12-17). Every food route also takes ?for=<child uuid> for a parent.
+router.post('/dashboard/health/nutrition/:uuid/repeat', requireAuth, express.json({ limit: '1kb' }), healthPlan.repeatEntry);
+router.post('/dashboard/health/dislikes', requireAuth, express.json({ limit: '1kb' }), healthPlan.saveDislike);
+router.delete('/dashboard/health/dislikes/:uuid', requireAuth, healthPlan.removeDislike);
+router.get('/dashboard/health/kids', requireAuth, healthPlan.kids);
 
 // The person's own symptom history (migration 0137). Private to them, unlike
 // the family health watch above.

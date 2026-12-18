@@ -29,6 +29,35 @@ const FIELDS = {
 const ENTRY_DAY = "Optional. A day they had it, to tell it from others of the same name.";
 
 module.exports = [
+	// A parent logging their child's food (owner, 2026-12-17: "Yes, parents
+	// only", with the approve card). The child must be one of the parent's own
+	// children, checked when proposed and again when it runs; numbers come from
+	// the child's own foods or the lookup, never the model. Never standing: it
+	// writes to someone else's record.
+	{
+		...base,
+		id: "log_kid_food",
+		label: "Log a child's food",
+		describe:
+			'Log what one of the person\'s OWN children ate or drank to that child\'s food log: "Thomas had a PB&J for lunch", "put down a juice box for Skylar". ' +
+			"Only when the parent asks you to log it or is plainly reporting the child's meal for the log.",
+		alternatives: "For the person's own food use log_food. A child changes or removes their foods on their own food page, or a parent does on the child's.",
+		params: {
+			kid: "The child's first name. Required.",
+			foods:
+				"The foods, up to 6: the exact name of one the child had before when that is what they mean, otherwise the parent's words with the amount (\"half a turkey sandwich\"). Never include calories or macros. Required.",
+			food_servings: "Optional. How many servings of each, one number per food in the same order.",
+			food_day: 'Optional. "today" (default), "yesterday", or YYYY-MM-DD up to 7 days back.',
+			food_again: "true only when they say it's another one of something already logged. Omit otherwise.",
+		},
+		normalize: async (raw = {}, ctx = {}) => {
+			if (!ctx.profileId) throw Object.assign(new Error("A food log needs a person"), { status: 400, code: "invalid_action_params" });
+			return require("../foodLog").resolveKid(ctx.profileId, raw);
+		},
+		summarize: (p) => require("../foodLog").summarize(p),
+		sameAs: (earlier, params) => require("../foodLog").sameAs(earlier, params),
+		execute: (profileId, p) => require("../foodLog").logKid(profileId, p),
+	},
 	{
 		...base,
 		id: "update_food_entry",

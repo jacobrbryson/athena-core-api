@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-17 — Kids' food logs: a parent opens each child's food log from the Nutrition page (Me / child buttons) with every function and their own targets, and can ask Athena to log a child's food (approve card, parents only); kids log their own food and water from a new Food tab on their Base, with no numbers shown; anyone can keep disliked foods, which meal ideas avoid and food search marks. Needs migration 0139 before deploy — `kids-food-log.md`, `training-and-nutrition.md`, `kid-base.md` (status: partial)
+
 - 2026-12-12 — Group conversation (beta, desktop browsers): she tells several voices apart around one microphone, saves and remembers someone's words only after they say "I, [name], consent to my voice being recorded", looks up your private things only for your own voice, and puts every action on a card; needs migration 0138 — `group-conversation.md`, `live-conversation.md` (status: partial)
 
 - 2026-12-12 — Symptoms have a screen: a card on Health to log one or say it's over, and a Symptoms page with a calendar, how often each one happens, and a year of history to edit. Nobody else in the family can see it — `symptom-log.md` (status: live)

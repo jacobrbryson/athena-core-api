@@ -1,3 +1,4 @@
+jest.mock('./family', () => ({ getFamilyForProfile: jest.fn() }));
 jest.mock('../helpers/db', () => ({ query: jest.fn() }));
 jest.mock('./healthPlan', () => ({ favorites: jest.fn(), recentFoods: jest.fn(), addEntry: jest.fn(), timesFood: (f, k) => ({ ...f, calories: f.calories * k }) }));
 jest.mock('./foodScan', () => ({ describe: jest.fn() }));
@@ -102,4 +103,51 @@ test('only an adult account of its own may log', async () => {
   expect(await foodLog.adult(1)).toBe(true);
   db.query.mockResolvedValue([[{ google_id: null }]]);
   expect(await foodLog.adult(1)).toBe(false);
+});
+
+describe('a parent logging a child\'s food (log_kid_food)', () => {
+  const familyFood = require('./familyFood');
+  const THOMAS = { uuid: '11111111-1111-1111-1111-111111111111', profileUuid: 'p3', profileId: 3, name: 'Thomas Bryson', firstName: 'Thomas' };
+  let kids = [THOMAS];
+  const spies = [];
+  beforeEach(() => {
+    kids = [THOMAS];
+    spies.push(jest.spyOn(familyFood, 'kidsOf').mockImplementation(async () => kids));
+    spies.push(jest.spyOn(familyFood, 'kidByName').mockImplementation(async (_id, n) => kids.find((k) => k.firstName.toLowerCase() === String(n).toLowerCase()) || null));
+    spies.push(jest.spyOn(familyFood, 'kidFor').mockImplementation(async (_id, uuid) => kids.find((k) => k.uuid === uuid) || null));
+  });
+  afterEach(() => spies.splice(0).forEach((s) => s.mockRestore()));
+
+  test('matches the child by first name and uses the child\'s own foods, on the parent\'s day', async () => {
+    healthPlan.favorites.mockImplementation(async (id) => (id === 3 ? [food('PB&J sandwich', 350)] : [food('Breakfast bowl', 420)]));
+    healthPlan.recentFoods.mockResolvedValue([]);
+    const p = await foodLog.resolveKid(42, { kid: 'thomas', foods: ['PB&J sandwich'] }, NOW);
+    expect(p.kid).toEqual({ uuid: THOMAS.uuid, name: 'Thomas' });
+    expect(p.eaten_on).toBe('2026-11-27');
+    expect(p.foods[0]).toMatchObject({ label: 'PB&J sandwich', known: true, calories: 350 });
+    expect(foodLog.summarize(p)).toBe("Log PB&J sandwich (350 kcal) to Thomas's food log");
+    expect(healthPlan.favorites).toHaveBeenCalledWith(3);
+  });
+
+  test('refuses a child who isn\'t theirs, and a caller who isn\'t an adult', async () => {
+    await expect(foodLog.resolveKid(42, { kid: 'Lena', foods: ['apple'] }, NOW)).rejects.toThrow(/Thomas/);
+    audienceForProfile.mockResolvedValue('child');
+    await expect(foodLog.resolveKid(3, { kid: 'Thomas', foods: ['apple'] }, NOW)).rejects.toThrow(/Only a parent/);
+  });
+
+  test('checks the child again when it runs, and writes to the child\'s profile', async () => {
+    const p = { kid: { uuid: THOMAS.uuid, name: 'Thomas' }, eaten_on: '2026-11-27', foods: [{ ...food('Apple', 95), known: true }] };
+    await foodLog.logKid(42, p);
+    expect(healthPlan.addEntry).toHaveBeenCalledWith(3, expect.objectContaining({ label: 'Apple' }));
+    kids = [];
+    healthPlan.addEntry.mockClear();
+    await expect(foodLog.logKid(42, p)).rejects.toMatchObject({ status: 403 });
+    expect(healthPlan.addEntry).not.toHaveBeenCalled();
+  });
+
+  test('the same food for two children is two requests', () => {
+    const a = { kid: { uuid: 'a' }, eaten_on: '2026-11-27', foods: [{ label: 'Apple' }] };
+    expect(foodLog.sameAs(a, { ...a, kid: { uuid: 'b' } })).toBe(false);
+    expect(foodLog.sameAs(a, { ...a })).toBe(true);
+  });
 });

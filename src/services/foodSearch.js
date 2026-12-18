@@ -110,8 +110,10 @@ async function usda(q) {
 async function search(profileId, q) {
 	const text = typeof q === "string" ? q.trim().slice(0, 80) : "";
 	if (!text) return { mine: [], usda: { status: "short", foods: [] } };
-	const [mine, found] = await Promise.all([healthPlan.searchLogged(profileId, text), usda(text)]);
-	return { mine, usda: found };
+	const [mine, found, disliked] = await Promise.all([healthPlan.searchLogged(profileId, text), usda(text), healthPlan.dislikes(profileId)]);
+	// A food whose name holds one of their dislikes says so; it is still offered.
+	const mark = (f) => (disliked.length && healthPlan.isDisliked(f.label, disliked) ? { ...f, disliked: true } : f);
+	return { mine: mine.map(mark), usda: { ...found, foods: found.foods.map(mark) } };
 }
 
 module.exports = { search, _test: { queryOf, householdOf, foodOf, ranked, cache } };

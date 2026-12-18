@@ -453,6 +453,64 @@ async function logFavorite(profileId, uuid, { eaten_on, portions } = {}) {
 	return addEntry(profileId, { ...timesFood(fav, n), portions: n, eaten_on, source: "favorite" });
 }
 
+/** Log a food from their log again: one of their entries, as the single serving it was, times `portions`. Null when it isn't theirs. */
+async function repeatEntry(profileId, uuid, { eaten_on, portions } = {}) {
+	const [rows] = await pool.query(
+		`SELECT label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, serving, barcode, source FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`,
+		[String(uuid || ""), profileId],
+	);
+	if (!rows.length) return null;
+	const n = portionsOf({ portions });
+	return addEntry(profileId, { ...timesFood(servingOf(rows[0]), n), portions: n, eaten_on, source: rows[0].source === "favorite" ? "favorite" : "manual" });
+}
+
+/** Star a food straight from one of their entries, with the numbers it was logged with. Null when it isn't theirs. */
+async function starEntry(profileId, uuid) {
+	const [rows] = await pool.query(
+		`SELECT label, calories, protein_g, carbs_g, fat_g, water_oz, ${nutrients.SQL}, portions, serving, barcode FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`,
+		[String(uuid || ""), profileId],
+	);
+	if (!rows.length) return null;
+	return saveFavorite(profileId, servingOf(rows[0]));
+}
+
+// Disliked foods (migration 0139): names only, one per food per person.
+
+/** Their disliked foods, alphabetical. Empty before 0139. */
+async function dislikes(profileId) {
+	try {
+		const [rows] = await pool.query(`SELECT uuid, label FROM nutrition_dislike WHERE profile_id = ? ORDER BY label LIMIT 200`, [profileId]);
+		return rows.map((r) => ({ uuid: r.uuid, label: r.label }));
+	} catch (err) {
+		if (err.code === "ER_NO_SUCH_TABLE") return [];
+		throw err;
+	}
+}
+
+async function saveDislike(profileId, body = {}) {
+	const label = text(body.label, 120);
+	if (!label) throw badRequest("Say which food.");
+	await pool.query(`INSERT IGNORE INTO nutrition_dislike (uuid, profile_id, label) VALUES (?, ?, ?)`, [uuidv4(), profileId, label]);
+	return dislikes(profileId);
+}
+
+async function removeDislike(profileId, uuid) {
+	const [result] = await pool.query(`DELETE FROM nutrition_dislike WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
+	return result.affectedRows > 0;
+}
+
+/** Singular, lower case: "Mushrooms" and "mushroom" are one food. */
+const dislikeKey = (s) => String(s || "").trim().toLowerCase().replace(/(?:es|s)$/, "");
+/** Whether a food's name contains one of their dislikes, as a whole word ("mushroom pizza" for "mushrooms"). */
+function isDisliked(label, list) {
+	const words = String(label || "").toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(dislikeKey);
+	const name = ` ${words.join(" ")} `;
+	return list.some((d) => {
+		const key = String(d.label || d).toLowerCase().split(/[^a-z0-9']+/).filter(Boolean).map(dislikeKey).join(" ");
+		return key && name.includes(` ${key} `);
+	});
+}
+
 const TOTAL_FIELDS = ["calories", "protein_g", "carbs_g", "fat_g", "water_oz"];
 function totalsOf(entries) {
 	const sum = Object.fromEntries(TOTAL_FIELDS.map((f) => [f, 0]));
@@ -479,8 +537,8 @@ async function nutrition(profileId, { today } = {}) {
 		const those = entries.filter((e) => e.eaten_on === date);
 		return { date, logged: those.length > 0, totals: totalsOf(those), nutrients: nutrients.sums(those, isFood) };
 	});
-	const recent = await recentFoods(profileId, starred);
-	return { date: day, entries: todays, totals: totalsOf(todays), nutrients: nutrients.sums(todays, isFood), days, favorites: starred, recent };
+	const [recent, disliked] = await Promise.all([recentFoods(profileId, starred), dislikes(profileId)]);
+	return { date: day, entries: todays, totals: totalsOf(todays), nutrients: nutrients.sums(todays, isFood), days, favorites: starred, recent, dislikes: disliked };
 }
 
 const HISTORY_MAX_DAYS = 92;
@@ -663,6 +721,7 @@ async function buildContext(profileId, { message, audience, force = false, today
 	if (studied) lines.push(studied);
 	const names = [...(food?.favorites || []), ...(food?.recent || [])].slice(0, 30).map((f) => `"${f.label}"`);
 	if (names.length) lines.push(`Their starred and recent foods, by exact name (for log_food): ${names.join(", ")}.`);
+	if (food?.dislikes?.length) lines.push(`Foods they've marked as disliked: ${food.dislikes.slice(0, 30).map((d) => d.label).join(", ")}.`);
 	lines.push("They set the program and targets up on the Health page. Athena can log and correct food, change favorites and set targets with her actions when they are offered; she cannot change the training program.");
 	return lines.join("\n");
 }
@@ -671,6 +730,7 @@ module.exports = {
 	KINDS, KIND_SPORTS, program, saveProgram, endProgram, markSession,
 	targets, saveTargets, nutrition, history, addEntry, updateEntry, removeEntry, overview,
 	favorites, recentFoods, searchLogged, saveFavorite, updateFavorite, favoriteImage, removeFavorite, logFavorite, timesFood, portionsOf, ENTRY, TARGETS,
+	repeatEntry, starEntry, dislikes, saveDislike, removeDislike, isDisliked,
 	matches, buildContext,
 	_test: { weekdayOf, mondayOf, addDays, totalsOf, streakOf },
 };
