@@ -307,6 +307,30 @@ describe("weather alerts", () => {
 		expect(s.body).toBe("Special Weather Statement: Patchy and locally dense fog this morning.");
 	});
 
+	test("a slow or 5xx answer is tried once more, with a longer limit", async () => {
+		const timeout = Object.assign(new Error("The weather service did not answer in time."), { retryable: true });
+		const calls = [];
+		const request = async (path, ms) => {
+			calls.push(ms);
+			if (calls.length === 1) throw timeout;
+			return { features: [] };
+		};
+		expect(await nws.get("/alerts/active?point=1,2", { request, delayMs: 0 })).toEqual({ features: [] });
+		expect(calls).toEqual([10_000, 20_000]);
+	});
+
+	test("a second failure is reported; a 4xx is not retried", async () => {
+		let n = 0;
+		const timeout = Object.assign(new Error("The weather service did not answer in time."), { retryable: true });
+		await expect(nws.get("/x", { request: async () => { n++; throw timeout; }, delayMs: 0 })).rejects.toThrow("did not answer in time");
+		expect(n).toBe(2);
+		n = 0;
+		const notFound = Object.assign(new Error("The weather service answered 404."), { retryable: false });
+		await expect(nws.get("/x", { request: async () => { n++; throw notFound; }, delayMs: 0 })).rejects.toThrow("404");
+		expect(n).toBe(1);
+		expect(nws.retryable({ code: "ECONNRESET" })).toBe(true);
+	});
+
 	test("a watch is kept but is not 'serious' — it has not started", () => {
 		expect(nws.alert(feature({ event: "Tornado Watch", severity: "Severe", urgency: "Future" }), place).serious).toBe(false);
 	});

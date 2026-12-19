@@ -28,6 +28,14 @@ const https = require("node:https");
 
 const HOST = "api.weather.gov";
 const TIMEOUT_MS = 10_000;
+/**
+ * A second try gets longer. Since 2026-12-17 api.weather.gov has been timing
+ * out from Cloud Run a dozen-plus times a day while answering in well under a
+ * second most of the time — one slow answer was enough to fail the whole pass
+ * and, twice in a row, to tell everyone the weather service was down.
+ */
+const RETRY_TIMEOUT_MS = 20_000;
+const RETRY_DELAY_MS = 2_000;
 const MAX_BYTES = 2 * 1024 * 1024;
 /** NWS asks for a contact address in the User-Agent, and is right to. */
 const USER_AGENT =
@@ -37,14 +45,33 @@ const SERIOUS = new Set(["Extreme", "Severe"]);
 const UNDER_WAY = new Set(["Immediate", "Expected"]);
 const WORTH_TELLING = new Set(["Extreme", "Severe", "Moderate"]);
 
-function get(path) {
+/** Worth a second try: no answer in time, a dropped connection, or a 5xx. */
+function retryable(error) {
+	if (error?.retryable) return true;
+	return ["ECONNRESET", "ETIMEDOUT", "ECONNREFUSED", "EAI_AGAIN", "ENOTFOUND", "EPIPE"].includes(error?.code);
+}
+
+/** One GET, retried once with a longer limit when the failure looks passing. */
+async function get(path, { request = getOnce, delayMs = RETRY_DELAY_MS } = {}) {
+	try {
+		return await request(path, TIMEOUT_MS);
+	} catch (error) {
+		if (!retryable(error)) throw error;
+		await new Promise((resolve) => setTimeout(resolve, delayMs));
+		return request(path, RETRY_TIMEOUT_MS);
+	}
+}
+
+function getOnce(path, timeoutMs) {
 	return new Promise((resolve, reject) => {
 		const request = https.get(
-			{ host: HOST, path, headers: { "User-Agent": USER_AGENT, Accept: "application/geo+json" }, timeout: TIMEOUT_MS },
+			{ host: HOST, path, headers: { "User-Agent": USER_AGENT, Accept: "application/geo+json" }, timeout: timeoutMs },
 			(response) => {
 				if (response.statusCode !== 200) {
 					response.resume();
-					reject(new Error(`The weather service answered ${response.statusCode}.`));
+					const error = new Error(`The weather service answered ${response.statusCode}.`);
+					error.retryable = response.statusCode >= 500;
+					reject(error);
 					return;
 				}
 				let size = 0;
@@ -69,7 +96,9 @@ function get(path) {
 		);
 		request.on("timeout", () => {
 			request.destroy();
-			reject(new Error("The weather service did not answer in time."));
+			const error = new Error("The weather service did not answer in time.");
+			error.retryable = true;
+			reject(error);
 		});
 		request.on("error", reject);
 	});
@@ -153,4 +182,4 @@ async function alertsForPlaces(places = []) {
 	return [...byId.values()].sort((a, b) => Number(b.serious) - Number(a.serious));
 }
 
-module.exports = { alertsForPlace, alertsForPlaces, alert, about };
+module.exports = { alertsForPlace, alertsForPlaces, alert, about, get, retryable };
