@@ -10,6 +10,7 @@ const { KINDS } = require("../symptomLog");
 
 // Loaded when used: healthChat reaches foodScan, which reaches back here through the model layer.
 const chat = () => require("../healthChat");
+const records = () => require("../healthRecordsChat");
 const base = { provider: null, consentType: "action_authority", reversible: true, standing: false, jsonParams: true };
 const NUMBERS =
 	"Array of { nutrient, amount }, for ONE serving, only numbers the person said themselves. nutrient is calories, protein_g, carbs_g, fat_g, water_oz, " +
@@ -26,6 +27,18 @@ const FIELDS = {
 	symptom_ended_time: "Optional. When it ended, 24-hour HH:MM, only if they said.",
 	symptom_note: "Optional. Anything else in their words (what they took, what set it off). Never your own guess at a cause.",
 };
+const BP_READINGS = "Array of { systolic, diastolic, pulse }, whole numbers, one per reading taken in that sitting (up to 5); omit pulse if they didn't give it.";
+const BP_FIELDS = {
+	bp_day: 'Optional. "today" (default), "yesterday", or YYYY-MM-DD.',
+	bp_time: "Optional. When it was taken, 24-hour HH:MM, only if they said.",
+	bp_arm: 'Optional. "left" or "right", only if they said.',
+	bp_note: 'Optional. Anything else in their words ("after coffee", "at the doctor\'s").',
+};
+const BP_ENTRY = {
+	bp_entry: 'Optional. The logged reading they mean, like "118/76". Omit for the latest.',
+	bp_entry_day: 'Optional. The day it was logged for: "today", "yesterday" or YYYY-MM-DD.',
+};
+const LAB_ENTRY = { lab_entry: "The saved test's name. Required.", lab_entry_day: "Optional. The day the blood was drawn, YYYY-MM-DD, to tell it from others." };
 const ENTRY_DAY = "Optional. A day they had it, to tell it from others of the same name.";
 
 module.exports = [
@@ -161,5 +174,77 @@ module.exports = [
 		normalize: async (raw = {}, ctx = {}) => chat().resolveSymptomRemoval(ctx.profileId, raw),
 		summarize: (p) => chat().summarizeSymptomRemoval(p),
 		execute: (profileId, p) => chat().applySymptomRemoval(profileId, p),
+	},
+	// Blood pressure and lab results (owner-authorized 2026-12-25). Always ask,
+	// never standing: the card is where a misheard number is caught.
+	{
+		...base,
+		id: "log_blood_pressure",
+		label: "Log blood pressure",
+		describe:
+			'Log the person\'s OWN blood pressure: "log my blood pressure, 118 over 76, pulse 58". Only numbers they said or read out; never estimate, and never diagnose from one.',
+		params: { bp_readings: `${BP_READINGS} Required.`, ...BP_FIELDS },
+		normalize: async (raw = {}, ctx = {}) => records().resolvePressure(ctx.profileId, raw),
+		summarize: (p) => records().summarizePressure(p),
+		execute: (profileId, p) => records().applyPressure(profileId, p),
+	},
+	{
+		...base,
+		id: "update_blood_pressure",
+		label: "Change a blood pressure reading",
+		describe: "Correct one of their own logged blood pressure readings: a number, the day, the time or the note.",
+		params: { ...BP_ENTRY, bp_readings: `Optional. All of that sitting's readings as they should be. ${BP_READINGS}`, ...BP_FIELDS },
+		normalize: async (raw = {}, ctx = {}) => records().resolvePressureEdit(ctx.profileId, raw),
+		summarize: (p) => records().summarizePressureEdit(p),
+		sameAs: () => false,
+		execute: (profileId, p) => records().applyPressureEdit(profileId, p),
+	},
+	{
+		...base,
+		id: "remove_blood_pressure",
+		label: "Remove a blood pressure reading",
+		describe: "Take one of their own blood pressure readings out of the log because it was wrong or logged twice.",
+		params: BP_ENTRY,
+		normalize: async (raw = {}, ctx = {}) => records().resolvePressureRemoval(ctx.profileId, raw),
+		summarize: (p) => records().summarizePressureRemoval(p),
+		execute: (profileId, p) => records().applyPressureRemoval(profileId, p),
+	},
+	{
+		...base,
+		id: "add_lab_result",
+		label: "Add a lab result",
+		describe: 'Save ONE lab result of the person\'s OWN that they tell you: "my ApoB was 82 on Tuesday". Only numbers they said; never diagnose.',
+		alternatives: "For a whole report, point them to Health > Labs > Add results, where they can photograph it.",
+		params: {
+			lab_test: 'The test as they said it ("ApoB", "LDL", "A1c"). Required.',
+			lab_value: 'The value they gave, as text, with < or > if they said it. Required.',
+			lab_unit: "Optional. The unit, only if they said it.",
+			lab_day: 'The day the blood was drawn: "today", "yesterday" or YYYY-MM-DD. Ask when they didn\'t say. Required.',
+			lab_range: 'Optional. The lab\'s printed range if they read it out ("0-100", "<201").',
+		},
+		normalize: async (raw = {}, ctx = {}) => records().resolveLab(ctx.profileId, raw),
+		summarize: (p) => records().summarizeLab(p),
+		execute: (profileId, p) => records().applyLab(profileId, p),
+	},
+	{
+		...base,
+		id: "update_lab_result",
+		label: "Correct a lab result",
+		describe: "Correct the value or unit of one of their own saved lab results.",
+		params: { ...LAB_ENTRY, lab_value: "Optional. The right value, as text.", lab_unit: "Optional. The right unit." },
+		normalize: async (raw = {}, ctx = {}) => records().resolveLabEdit(ctx.profileId, raw),
+		summarize: (p) => records().summarizeLabEdit(p),
+		sameAs: () => false,
+		execute: (profileId, p) => records().applyLabEdit(profileId, p),
+	},
+	{
+		...base,
+		id: "remove_lab_result",
+		label: "Remove a lab result",
+		describe: "Take one of their own saved lab results out because it was wrong or isn't theirs.",
+		params: LAB_ENTRY,
+		normalize: async (raw = {}, ctx = {}) => records().resolveLabRemoval(ctx.profileId, raw),
+		summarize: (p) => records().summarizeLabRemoval(p),
+		execute: (profileId, p) => records().applyLabRemoval(profileId, p),
 	},
 ];

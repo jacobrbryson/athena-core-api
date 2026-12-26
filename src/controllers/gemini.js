@@ -9,6 +9,8 @@ const connectorContext = require("../services/connectors/context");
 const heartRate = require("../services/heartRate");
 const healthPlan = require("../services/healthPlan");
 const symptomLog = require("../services/symptomLog");
+const bloodPressure = require("../services/bloodPressure");
+const labResults = require("../services/labResults");
 const tradingContext = require("../services/trading/context");
 const toolIntent = require("../services/toolIntent");
 const personUpdate = require("../services/personUpdate");
@@ -448,6 +450,19 @@ async function processAiResponse(session, message, clients, ctx = {}) {
                   return null;
                 }))
             : null,
+          // Their own blood pressure and labs: the same rule as symptoms.
+          ...[["bloodPressure", bloodPressure], ["labs", labResults]].map(([name, log]) =>
+            log.matches(message)
+              ? perfTrace.timed(`ground.${name}`, log
+                  .buildContext(groundingProfileId, {
+                    message,
+                    audience: groundingAudience,
+                  })
+                  .catch((e) => {
+                    console.warn(`[gemini] ${name} context failed:`, e.code || e.name);
+                    return null;
+                  }))
+              : null),
           // Day trading (Family → Trading): the rule engine's live watchlist,
           // signals, sizing and the week's results. Adults only (buildContext
           // checks); never throws.

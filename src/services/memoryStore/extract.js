@@ -114,6 +114,7 @@ function buildPrompt({ lines, knownFacts, audience, now = new Date(), focus = nu
   const audienceRules =
     audience === "adult"
       ? `- Never store passwords, financial account numbers, or government ID numbers, even if mentioned.
+- Never store a blood pressure reading or a lab test value ("LDL was 120"): those live in their own dated log, and a remembered copy goes stale.
 - Health, relationships, and beliefs: only if the person clearly shared them as something about their life, never inferred.`
       : `- THIS IS A CHILD. Store ONLY interests, favorite things, hobbies, pets and pets' names, and what they like to learn.
 - NEVER store: other people's names, addresses, towns, schools, phone numbers, emails, ages of others, anything about health, bodies, or family conflict.`;

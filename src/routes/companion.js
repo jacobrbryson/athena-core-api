@@ -235,6 +235,20 @@ router.post('/dashboard/health/symptoms', requireAuth, express.json({ limit: '2k
 router.patch('/dashboard/health/symptoms/:uuid', requireAuth, express.json({ limit: '2kb' }), symptomLog.update);
 router.delete('/dashboard/health/symptoms/:uuid', requireAuth, symptomLog.remove);
 
+// Blood pressure and lab results (migration 0141). Private to the person, like
+// the symptom log. A scan reads one page and writes nothing.
+const healthRecords = require('../controllers/healthRecords');
+router.get('/dashboard/health/blood-pressure', requireAuth, healthRecords.pressures);
+router.post('/dashboard/health/blood-pressure', requireAuth, express.json({ limit: '4kb' }), healthRecords.addPressure);
+router.patch('/dashboard/health/blood-pressure/:uuid', requireAuth, express.json({ limit: '4kb' }), healthRecords.updatePressure);
+router.delete('/dashboard/health/blood-pressure/:uuid', requireAuth, healthRecords.removePressure);
+router.get('/dashboard/health/labs', requireAuth, healthRecords.labs);
+router.post('/dashboard/health/labs/scan', requireAuth, express.json({ limit: '8mb' }), healthRecords.scanLabs);
+router.post('/dashboard/health/labs', requireAuth, express.json({ limit: '64kb' }), healthRecords.addLabs);
+router.put('/dashboard/health/labs/:uuid', requireAuth, express.json({ limit: '64kb' }), healthRecords.updateLabs);
+router.post('/dashboard/health/labs/:uuid/restore', requireAuth, healthRecords.restoreLabs);
+router.delete('/dashboard/health/labs/:uuid', requireAuth, healthRecords.removeLabs);
+
 // Family card: children's birthdays from the family profiles, and the Google
 // Contact (if any) linked to each remembered family member. Contact search is
 // the community one — same address book, same endpoint.

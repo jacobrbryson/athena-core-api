@@ -50,6 +50,12 @@ const MINUTES = {
   log_symptom: 0.25, // writing it down yourself
   update_symptom: 0.1, // finding it and filling in the end
   remove_symptom: 0, // undoing a mistake saves nothing
+  log_blood_pressure: 0.25, // open Health and type the numbers
+  update_blood_pressure: 0.1, // find the reading and fix it
+  remove_blood_pressure: 0,
+  add_lab_result: 0.5, // open Labs, pick the test, type it in
+  update_lab_result: 0.25, // open the report and fix one row
+  remove_lab_result: 0,
   dismiss_email: 0, // hides a row in Athena's own list; Gmail is untouched
   look_through_camera: 0, // no fair hand-done equivalent to price yet
   remind_at_place: 0, // nothing you'd do by hand that this replaces, so nothing to price
