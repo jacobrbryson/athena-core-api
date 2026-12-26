@@ -43,6 +43,12 @@ app.use('/dashboard/family/people/:factUuid/portrait', express.json({ limit: '20
 app.use('/provisions/scan', express.json({ limit: '12mb' }));
 // One stretch of speech from a group conversation: 20 s of 16 kHz audio, base64-encoded.
 app.use('/live/group/heard', express.json({ limit: '1200kb' }));
+// Routes whose own limit is a little over the default. Set here too, since the
+// parser below runs before theirs; after the image routes, so those keep 8mb.
+app.use('/dashboard/workplaces/:uuid/pull-request/propose', express.json({ limit: '180kb' }));
+app.use('/dashboard/incidents/places/:uuid', express.json({ limit: '200kb' }));
+app.use(['/dashboard/community/door-rounds/:uuid/sync', '/heart/minutes'], express.json({ limit: '256kb' }));
+app.use('/projects', express.json({ limit: '128kb' }));
 app.use(express.json());
 
 // Keep fact embeddings in sync with every writer, and watch Orcwood health.
