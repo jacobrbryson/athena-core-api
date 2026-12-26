@@ -149,6 +149,10 @@ describe('schedule_project_work and record_project_session', () => {
   const schedule = () => registry.get('schedule_project_work');
   const record = () => registry.get('record_project_session');
 
+  // These use real calendar dates, so the clock stands still just before them.
+  beforeEach(() => { jest.spyOn(Date, 'now').mockReturnValue(Date.parse('2026-12-01T12:00:00Z')); });
+  afterEach(() => { Date.now.mockRestore(); });
+
   it("defaults to the step's effort and refuses a time with no zone, or in the past", async () => {
     const p = await schedule().normalize({ project: 'side yard', work_step: 'fence line', session_start: '2026-12-05T09:00:00', time_zone: 'America/New_York' }, ctx);
     expect(p).toMatchObject({ session_minutes: 45, step_uuid: 's2', session_start: '2026-12-05T14:00:00.000Z' });
