@@ -103,7 +103,7 @@ describe("endpoint construction", () => {
 		process.env.OPENAI_API_KEY = "sk-test";
 		expect(
 			loadConfig().frontier.find((e) => e.id === "openai").models.image
-		).toBe("gpt-image-1");
+		).toBe("gpt-image-2");
 		process.env.OPENAI_IMAGE_MODEL = "gpt-image-2.5-flare";
 		expect(
 			loadConfig().frontier.find((e) => e.id === "openai").models.image
@@ -312,7 +312,7 @@ describe("router.image", () => {
 
 		const result = await router.image("a lighthouse at dusk");
 		expect(result.endpointId).toBe("openai");
-		expect(result.model).toBe("gpt-image-1");
+		expect(result.model).toBe("gpt-image-2");
 		expect(result.images).toHaveLength(1);
 	});
 

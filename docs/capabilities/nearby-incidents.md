@@ -137,7 +137,9 @@ tell). Each unplaced decision is a row in `athena_incident_elsewhere`
   `calltypes.js` + `calltypes.json`.
 - Job: `../../src/jobs/incidents.js` (`athena-incidents`, scheduler every 5 min;
   the rhythm lives in `watch.js`). It reads the weather service only and
-  retires expired phone calls.
+  retires expired phone calls. Task timeout is 300 s (raised from 90 s on
+  2026-12-16: the median run sat at the limit and a slow weather service
+  killed one); the job was made by hand, so cloudbuild only rolls its image.
 - Routes: `GET /api/v1/dashboard/alert`, `POST /api/v1/dashboard/alert/ack`,
   `POST /api/v1/dashboard/incidents/phone-alert` (device token; `test: true`
   runs the test), `POST /api/v1/dashboard/incidents/test` (`{kind}`, session),

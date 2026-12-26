@@ -674,6 +674,14 @@ async function processAiResponse(session, message, clients, ctx = {}) {
           // Weather alerts they've set (frost, heat, rain, wind...), so she
           // knows what she has been asked to watch for and where it's managed.
           safeBlock("weather alerts", () => weatherAlerts.promptBlock(profileId)),
+          // The house's security stance (authorized adults only) and their own
+          // heads-up alerts: whether each is on, and anything worth offering.
+          safeBlock("security stance", () =>
+            require("../services/securityStance").promptBlock(profileId),
+          ),
+          safeBlock("heads-up alerts", () =>
+            require("../services/headsUp").promptBlock(profileId),
+          ),
           // Their collections (services/collections): the lists and trackers
           // she keeps for them, and how to start one. Read-only; changes go
           // through define_collection / add_item / update_item / remove_item.

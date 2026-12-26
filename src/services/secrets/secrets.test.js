@@ -105,8 +105,21 @@ describe("getSecret", () => {
 		mockAccess.mockRejectedValue(notFound());
 		expect(await secrets.getSecret("TEST_SECRET", { optional: true })).toBeNull();
 		expect(console.warn).not.toHaveBeenCalled();
+		// A secret that does not exist comes back PERMISSION_DENIED under a
+		// per-secret grant (prod, 2026-12-16): still absent, still quiet, cached.
 		mockAccess.mockRejectedValue(Object.assign(new Error("PERMISSION_DENIED"), { code: 7 }));
 		expect(await secrets.getSecret("OTHER_SECRET", { optional: true })).toBeNull();
+		expect(await secrets.getSecret("OTHER_SECRET", { optional: true })).toBeNull();
+		expect(console.warn).not.toHaveBeenCalled();
+		expect(mockAccess).toHaveBeenCalledTimes(2);
+		mockAccess.mockRejectedValue(Object.assign(new Error("UNAVAILABLE"), { code: 14 }));
+		expect(await secrets.getSecret("THIRD_SECRET", { optional: true })).toBeNull();
+		expect(console.warn).toHaveBeenCalledTimes(1);
+	});
+
+	it("still warns when a required secret is denied", async () => {
+		mockAccess.mockRejectedValue(Object.assign(new Error("PERMISSION_DENIED"), { code: 7 }));
+		expect(await secrets.getSecret("TEST_SECRET")).toBeNull();
 		expect(console.warn).toHaveBeenCalledTimes(1);
 	});
 

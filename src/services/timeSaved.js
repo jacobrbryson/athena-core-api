@@ -55,6 +55,7 @@ const MINUTES = {
   remove_blood_pressure: 0,
   start_blood_pressure_week: 0.5, // open Health and pick the two times
   end_blood_pressure_week: 0,
+  set_lab_recheck: 0.1, // open Labs and pick the date
   add_lab_result: 0.5, // open Labs, pick the test, type it in
   update_lab_result: 0.25, // open the report and fix one row
   remove_lab_result: 0,
@@ -67,6 +68,8 @@ const MINUTES = {
   record_vehicle_bill: 3,
   record_property_tax_bill: 3,
   record_vehicle_notice: 1, // typing the letter's key points into a note
+  set_security_stance: 0, // changing a setting
+  set_heads_up_alerts: 0, // changing a setting
   set_guardian_reports: 0, // changing a setting; nothing done by hand that this replaces
   // Per approval, not per item: a batch stores grocery_items, which the count
   // below doesn't read, so ten items count once — an undercount, on purpose.

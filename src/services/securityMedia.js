@@ -4,8 +4,10 @@
  * The bytes go to a private bucket (default `athena-security-media`, public
  * access prevented, no lifecycle rule) and are only ever served back through
  * the API to an authorized adult — the gs:// path never leaves the server.
- * A row exists only because a person asked for the image or clip; nothing
- * here captures anything on its own.
+ * A row exists because a person asked for the image or clip, a Guardian check
+ * kept a frame, or the house was Locked Up or on LOCK DOWN and its approved
+ * stance records short clips of people (services/securityStance). Nothing in
+ * this file captures anything on its own.
  */
 const { randomUUID } = require("node:crypto");
 const pool = require("../helpers/db");

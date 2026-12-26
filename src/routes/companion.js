@@ -53,6 +53,13 @@ router.post('/dashboard/news/check', requireAuth, require('../controllers/dashbo
 // and what is active near them. Delivery is the athena-incidents job.
 router.get('/dashboard/incidents', requireAuth, require('../controllers/nearbyIncidents').nearby);
 router.get('/dashboard/alert', requireAuth, require('../controllers/nearbyIncidents').alert);
+// Security stance on Home, the household safety check-in, and heads-up alerts.
+router.get('/dashboard/security-stance', requireAuth, require('../controllers/securityStance').home);
+router.post('/dashboard/safety-checkins/:uuid/reply', requireAuth, express.json({ limit: '1kb' }), require('../controllers/securityStance').respond);
+router.get('/dashboard/heads-up', requireAuth, require('../controllers/securityStance').alerts);
+router.post('/dashboard/heads-up/propose', requireAuth, express.json({ limit: '1kb' }), require('../controllers/securityStance').proposeAlerts);
+router.post('/dashboard/heads-up/not-now', requireAuth, express.json({ limit: '1kb' }), require('../controllers/securityStance').declineAlerts);
+router.post('/dashboard/heads-up/:uuid/react', requireAuth, express.json({ limit: '1kb' }), require('../controllers/securityStance').reactAlerts);
 router.post('/dashboard/alert/ack', requireAuth, express.json({ limit: '2kb' }), require('../controllers/nearbyIncidents').acknowledgeAlert);
 // "Acknowledge" on a phone notification — the Android app, with its device token.
 router.post('/dashboard/notifications/:uuid/ack', requireAuthOrDevice, express.json({ limit: '1kb' }), require('../controllers/nearbyIncidents').acknowledgePush);
@@ -249,6 +256,7 @@ router.delete('/dashboard/health/blood-pressure/:uuid', requireAuth, healthRecor
 router.get('/dashboard/health/labs', requireAuth, healthRecords.labs);
 router.post('/dashboard/health/labs/scan', requireAuth, express.json({ limit: '8mb' }), healthRecords.scanLabs);
 router.post('/dashboard/health/labs', requireAuth, express.json({ limit: '64kb' }), healthRecords.addLabs);
+router.put('/dashboard/health/labs/recheck', requireAuth, express.json({ limit: '1kb' }), healthRecords.setLabRecheck);
 router.put('/dashboard/health/labs/:uuid', requireAuth, express.json({ limit: '64kb' }), healthRecords.updateLabs);
 router.post('/dashboard/health/labs/:uuid/restore', requireAuth, healthRecords.restoreLabs);
 router.delete('/dashboard/health/labs/:uuid', requireAuth, healthRecords.removeLabs);

@@ -111,3 +111,39 @@ test('the prompt says latest, before and range; a child gets nothing', async () 
   expect(said).toContain("- Glucose: 104 mg/dL, 2026-12-01, fasting unknown, range 74-99, ABOVE this lab's range; before that 90 mg/dL on 2025-12-01");
   expect(await labs.buildContext(42, { audience: 'child', force: true })).toBeNull();
 });
+
+describe('the recheck date', () => {
+  const NOW = new Date('2026-12-26T15:00:00Z');
+  const standing = async (recheck_on, latest_on, collected) => {
+    db.query.mockImplementation(async (sql) => {
+      if (/FROM lab_recheck/.test(sql)) return [[{ recheck_on, latest_on }]];
+      if (/FROM lab_report/.test(sql)) return [collected.map((collected_on, i) => ({ id: i + 1, uuid: `r${i}`, collected_on }))];
+      return [[]];
+    });
+    return (await labs.list(1)).recheck_on;
+  };
+  test('an early one-off or an old report added late leaves it; one from around the date settles it', async () => {
+    expect(await standing('2027-03-26', '2026-11-24', ['2026-11-24'])).toBe('2027-03-26');
+    expect(await standing('2027-03-26', '2026-11-24', ['2027-01-10', '2026-11-24'])).toBe('2027-03-26');
+    expect(await standing('2027-03-26', '2026-11-24', ['2026-11-24', '2024-05-01'])).toBe('2027-03-26');
+    expect(await standing('2027-03-26', '2026-11-24', ['2027-03-10', '2026-11-24'])).toBeNull();
+    expect(await standing('2027-03-26', '2026-11-24', ['2027-05-02', '2026-11-24'])).toBeNull();
+    // Set for two weeks after a report: that same report doesn't settle it.
+    expect(await standing('2027-01-08', '2026-12-24', ['2026-12-24'])).toBe('2027-01-08');
+  });
+  test('no table yet reads as no date', async () => {
+    db.query.mockImplementation(async (sql) => {
+      if (/lab_recheck/.test(sql)) throw Object.assign(new Error('x'), { code: 'ER_NO_SUCH_TABLE' });
+      return [[]];
+    });
+    expect((await labs.list(1)).recheck_on).toBeNull();
+  });
+  test('only a real day still to come, within three years', () => {
+    expect(labs.recheckDay('2027-03-26', NOW)).toBe('2027-03-26');
+    for (const bad of [undefined, 'March', '2027-02-31', '2026-12-01', '2031-01-01']) expect(() => labs.recheckDay(bad, NOW)).toThrow('Pick a day');
+  });
+  test('null clears it, for that person only', async () => {
+    await expect(labs.setRecheck(4, null)).resolves.toEqual({ recheck_on: null });
+    expect(db.query).toHaveBeenCalledWith(expect.stringContaining('DELETE FROM lab_recheck WHERE profile_id = ?'), [4]);
+  });
+});

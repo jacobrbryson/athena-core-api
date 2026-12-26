@@ -243,7 +243,53 @@ async function reports(profileId) {
 		notes: h.notes || null, source: h.source, results: byReport.get(Number(h.id)),
 	}));
 }
-const list = async (profileId) => ({ ...labMarkers.catalog(), reports: await reports(profileId) });
+
+// ---------------------------------------------------------------------------
+// When to test again
+// ---------------------------------------------------------------------------
+
+const EARLY_DAYS = 30;
+const MAX_AHEAD_DAYS = 366 * 3;
+const daysFrom = (date, days) => new Date(Date.parse(`${date}T12:00:00Z`) + days * 86400_000).toISOString().slice(0, 10);
+
+/** The recheck date still standing, or null: a newer report from up to a month before it, or later, settles it. */
+async function recheck(profileId, all) {
+	const [rows] = await pool.query(`SELECT recheck_on, latest_on FROM lab_recheck WHERE profile_id = ?`, [profileId]).catch((err) => {
+		if (err.code === "ER_NO_SUCH_TABLE") return [[]];
+		throw err;
+	});
+	if (!rows.length) return null;
+	const on = ymd(rows[0].recheck_on), since = rows[0].latest_on ? ymd(rows[0].latest_on) : "";
+	return all.some((r) => r.collected_on > since && r.collected_on >= daysFrom(on, -EARLY_DAYS)) ? null : on;
+}
+/** A day to test again by. Yesterday passes, since the server's day can be ahead of theirs. */
+function recheckDay(on, now = new Date()) {
+	const today = now.toISOString().slice(0, 10);
+	if (!isDate(on)) throw badRequest("Pick a day to test again by.");
+	if (on < daysFrom(today, -1)) throw badRequest("Pick a day that's still to come.");
+	if (on > daysFrom(today, MAX_AHEAD_DAYS)) throw badRequest("Pick a day within the next three years.");
+	return on;
+}
+/** Set it, or clear it with null. */
+async function setRecheck(profileId, on) {
+	if (on === null) {
+		await pool.query(`DELETE FROM lab_recheck WHERE profile_id = ?`, [profileId]);
+		return { recheck_on: null };
+	}
+	const day = recheckDay(on);
+	await pool.query(
+		`INSERT INTO lab_recheck (profile_id, recheck_on, latest_on)
+		 VALUES (?, ?, (SELECT MAX(collected_on) FROM lab_report WHERE profile_id = ? AND deleted_at IS NULL))
+		 ON DUPLICATE KEY UPDATE recheck_on = VALUES(recheck_on), latest_on = VALUES(latest_on)`,
+		[profileId, day, profileId],
+	);
+	return { recheck_on: day };
+}
+
+async function list(profileId) {
+	const all = await reports(profileId);
+	return { ...labMarkers.catalog(), reports: all, recheck_on: await recheck(profileId, all) };
+}
 
 // ---------------------------------------------------------------------------
 // One result at a time (chat)
@@ -280,7 +326,7 @@ async function removeResult(profileId, uuid) {
 // Chat grounding
 // ---------------------------------------------------------------------------
 
-const KEYWORDS = /\b(labs?|lab (?:results?|work|report)|blood ?work|blood tests?|cholesterol|ldl|hdl|apo ?b|lipids?|lipoprotein|lp ?\(?a\)?|triglycerides?|a1c|glucose|blood sugar|insulin|creatinine|e?gfr|kidneys?|liver|alt|ast|bilirubin|albumin|tsh|thyroid|vitamin d|b12|ferritin|testosterone|hemoglobin|platelets|crp|(?:heart|artery|arteries|cardiovascular) (?:health|risk)|longevity)\b/i;
+const KEYWORDS = /\b(labs?|re-?check|re-?test|lab (?:results?|work|report)|blood ?work|blood tests?|cholesterol|ldl|hdl|apo ?b|lipids?|lipoprotein|lp ?\(?a\)?|triglycerides?|a1c|glucose|blood sugar|insulin|creatinine|e?gfr|kidneys?|liver|alt|ast|bilirubin|albumin|tsh|thyroid|vitamin d|b12|ferritin|testosterone|hemoglobin|platelets|crp|(?:heart|artery|arteries|cardiovascular) (?:health|risk)|longevity)\b/i;
 const matches = (message) => typeof message === "string" && KEYWORDS.test(message);
 const shown = (r) => `${r.comparator || ""}${r.value}${r.unit ? ` ${r.unit}` : ""}`;
 const rangeWords = (r) => (r.ref_low != null && r.ref_high != null ? `${r.ref_low}-${r.ref_high}` : r.ref_high != null ? `up to ${r.ref_high}` : r.ref_low != null ? `${r.ref_low} or more` : null);
@@ -290,7 +336,9 @@ const PLACE = { high: "ABOVE this lab's range", low: "BELOW this lab's range", i
 async function buildContext(profileId, { message, audience, force = false } = {}) {
 	if (!profileId || audience !== "adult" || !(force || matches(message))) return null;
 	const all = await reports(profileId);
-	if (!all.length) return null;
+	const again = await recheck(profileId, all);
+	const againLine = again ? [`They mean to have their labs done again by ${again}, a day they set. The app sends no reminder.`] : [];
+	if (!all.length) return againLine[0] || null;
 	const series = new Map();
 	for (const p of all) for (const r of p.results) {
 		const key = r.marker || labMarkers.normName(r.printed_name);
@@ -303,10 +351,11 @@ async function buildContext(profileId, { message, audience, force = false } = {}
 			const fast = now.marker === "glucose" ? (now.fasting === null ? "fasting unknown" : now.fasting ? "fasting" : "not fasting") : null;
 			return `- ${now.name}: ${[shown(now), now.on, fast, range && `range ${range}`, now.status && PLACE[now.status]].filter(Boolean).join(", ")}${before ? `; before that ${shown(before)} on ${before.on}` : ""}`;
 		}),
+		...againLine,
 	].join("\n");
 }
 
 module.exports = {
-	parseValue, parseRange, placeOf, statusOf, read, historyFor, add, update, remove, restore, reports, list,
+	parseValue, parseRange, placeOf, statusOf, read, historyFor, add, update, remove, restore, reports, list, recheckDay, setRecheck,
 	addResult, updateResult, removeResult, shown, matches, buildContext, isDate, MAX_ROWS,
 };

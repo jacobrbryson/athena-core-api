@@ -44,6 +44,8 @@ const TARGETS = {
 	potassium_mg: [500, 10000],
 	caffeine_mg: [0, 1000],
 	sleep_hours: [4, 12],
+	// A week, not a day; workoutHistory.cardioMinutes says what counts.
+	cardio_minutes: [10, 1500],
 	// Body goals (owner, 2026-12-04), shown as progress on the Health page:
 	// each a goal and where it started from, so progress has a direction. The
 	// old weight range (target_weight_low/high_kg) read "185–200" as reached at
@@ -704,7 +706,7 @@ async function overview(profileId, { today } = {}) {
 // Chat grounding
 // ---------------------------------------------------------------------------
 
-const KEYWORDS = /\b(workout|work out|training|program|gym|lift|lifting|leg day|upper|lower body|run today|tomorrow'?s (session|workout)|what am i doing|protein|calories|macros?|carbs|fat grams|nutrition|eat(en|ing)?|ate|food|meal|hydrat|water|diet|sodium|salt|fib(?:er|re)|sugar|caffeine|potassium|hypertrophy|target weight)\b/i;
+const KEYWORDS = /\b(workout|cardio|aerobic|work out|training|program|gym|lift|lifting|leg day|upper|lower body|run today|tomorrow'?s (session|workout)|what am i doing|protein|calories|macros?|carbs|fat grams|nutrition|eat(en|ing)?|ate|food|meal|hydrat|water|diet|sodium|salt|fib(?:er|re)|sugar|caffeine|potassium|hypertrophy|target weight)\b/i;
 const WEEKDAYS = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 
 function matches(message) {
@@ -745,6 +747,11 @@ async function buildContext(profileId, { message, audience, force = false, today
 		if (tgt?.target_weight_kg) lines.push(`Target weight: ${lb(tgt.target_weight_kg)} lb${tgt.start_weight_kg ? ` (started from ${lb(tgt.start_weight_kg)} lb)` : ""}.`);
 		if (tgt?.target_body_fat_percent) lines.push(`Target body fat: ${tgt.target_body_fat_percent}%${tgt.start_body_fat_percent ? ` (started from ${tgt.start_body_fat_percent}%)` : ""}.`);
 		if (tgt?.target_lean_mass_kg) lines.push(`Target lean mass: ${lb(tgt.target_lean_mass_kg)} lb${tgt.start_lean_mass_kg ? ` (started from ${lb(tgt.start_lean_mass_kg)} lb)` : ""}.`);
+	}
+	const now = dayOr(today);
+	const cardio = await workoutHistory.cardioBetween(profileId, mondayOf(now), now).catch(() => null);
+	if (cardio != null && (cardio || tgt?.cardio_minutes)) {
+		lines.push(`Cardio this week, Monday through today: ${cardio}${tgt?.cardio_minutes ? ` of their ${tgt.cardio_minutes} minute weekly goal` : " minutes, no weekly goal set"}. Counted from WHOOP heart-rate zones: zones 2-3 once, zones 4-5 double, easier minutes and lifting not at all.`);
 	}
 	if (!lines.length) return null;
 	const studied = await require("./research/fuel").promptLine(profileId, message);

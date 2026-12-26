@@ -79,9 +79,30 @@ async function embedAndStore(items) {
 
 /** Fire-and-forget variant for write paths: never throws, never blocks. */
 function embedInBackground(items) {
-	embedAndStore(items).catch((err) =>
-		console.warn("[memory] background embedding failed (will backfill nightly):", err.message)
-	);
+	const pending = embedAndStore(items)
+		.catch((err) =>
+			console.warn("[memory] background embedding failed (will backfill nightly):", err.message)
+		)
+		.finally(() => inBackground.delete(pending));
+	inBackground.add(pending);
+}
+
+// Background embeds still running. A short-lived job (news, incidents) calls
+// settleBackground() before pool.end(), or the pool closes under them and the
+// vectors wait a day for the nightly backfill.
+const inBackground = new Set();
+
+/** Wait (bounded) for background embeds to finish. Never throws. */
+async function settleBackground(timeoutMs = 30000) {
+	if (!inBackground.size) return;
+	let timer;
+	await Promise.race([
+		Promise.allSettled([...inBackground]),
+		new Promise((resolve) => {
+			timer = setTimeout(resolve, timeoutMs);
+		}),
+	]);
+	clearTimeout(timer);
 }
 
 /**
@@ -118,5 +139,6 @@ module.exports = {
 	contentHash,
 	embedAndStore,
 	embedInBackground,
+	settleBackground,
 	backfill,
 };

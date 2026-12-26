@@ -116,3 +116,9 @@ test('corrections and targets can never have a standing approval', () => {
   for (const name of chat.TARGET_NAMES) expect(told('set_nutrition_targets', 'nutrition_targets')).toContain(name);
   for (const name of chat.NUTRIENT_NAMES.filter((n) => !/^(cholesterol|calcium|iron|magnesium|zinc|vitamin|folate)/.test(n))) expect(told('update_food_entry', 'food_numbers')).toContain(name);
 });
+
+test('the cardio goal is said as a weekly one', async () => {
+  const p = await chat.resolveTargets(1, { nutrition_targets: [{ target: 'cardio_minutes', amount: 150 }] });
+  expect(chat.summarizeTargets(p)).toBe('Set your targets: cardio 150 minutes a week');
+  await expect(chat.resolveTargets(1, { nutrition_targets: [{ target: 'cardio_minutes', amount: 5 }] })).rejects.toThrow('between 10 and 1500 minutes a week');
+});

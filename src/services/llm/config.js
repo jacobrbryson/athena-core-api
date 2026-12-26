@@ -36,7 +36,7 @@
  *   OPENAI_CHAT_MODEL      opt in to OpenAI for chat/json/extract/review
  *   OPENAI_VISION_MODEL    opt in for image understanding
  *   OPENAI_DREAM_MODEL     the model Athena dreams with (services/dreams)
- *   OPENAI_IMAGE_MODEL     image generation (default gpt-image-1)
+ *   OPENAI_IMAGE_MODEL     image generation (default gpt-image-2)
  *   OPENAI_STUDIO_MODEL    the model that reads the request and the pictures
  *                          and directs an image made in chat (services/chatImages)
  *   OPENAI_STUDIO_IMAGE_MODEL  the image model it draws with
@@ -182,9 +182,10 @@ function buildOpenAi() {
 		vision: process.env.OPENAI_VISION_MODEL || null,
 		// Explicit only: dreaming is the one task the owner chose ChatGPT for.
 		dream: process.env.OPENAI_DREAM_MODEL || null,
-		// gpt-image-1 is the long-standing id; newer gpt-image-2.5-* models
+		// gpt-image-2 is the stable id (gpt-image-1 was retired; OpenAI 400s it
+		// as "does not exist" since 2026-12-15). Newer gpt-image-2.5-* models
 		// exist but are not on every account, so they are opt-in by env.
-		image: process.env.OPENAI_IMAGE_MODEL || "gpt-image-1",
+		image: process.env.OPENAI_IMAGE_MODEL || "gpt-image-2",
 		// Images made in chat (owner, 2026-11-30): the Responses API, where one
 		// model reads the conversation and drives the image model. Never the
 		// "image" model above, which only takes a prompt. Both checked against

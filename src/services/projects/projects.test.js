@@ -94,6 +94,15 @@ describe('plan tools (0096)', () => {
     expect(() => shape.normalizeProject({ budget: { working: '$5,000' } }, existing)).toThrow(/above the approval ceiling/);
   });
 
+  it("keeps the person's percent complete unless mentioned, clears it with null, and refuses nonsense", () => {
+    const existing = { title: 'Fence', percentComplete: 90 };
+    expect(shape.normalizeProject({ title: 'Fence' }, existing).percent_complete).toBe(90);
+    expect(shape.normalizeProject({ percentComplete: null }, existing).percent_complete).toBeNull();
+    expect(shape.normalizeProject({ percentComplete: 0 }, existing).percent_complete).toBe(0);
+    expect(shape.normalizeProject({ percentComplete: '45.4' }, existing).percent_complete).toBe(45);
+    for (const bad of [101, -1, 'most']) expect(() => shape.normalizeProject({ percentComplete: bad }, existing)).toThrow(/between 0 and 100/);
+  });
+
   it('normalises specs and materials, and keeps the kind on a patch', () => {
     expect(shape.normalizeItem({ kind: 'material', label: 'Fence posts', value: '5–7', unit: 'posts', costLow: '150', costHigh: 260 }))
       .toMatchObject({ kind: 'material', status: 'pending', value: '5–7', cost_low: 150, cost_high: 260 });

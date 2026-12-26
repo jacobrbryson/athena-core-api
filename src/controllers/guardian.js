@@ -81,7 +81,7 @@ const incidentAction = action => guarded(async (req, res, actor) => {
 });
 
 /** The job's or Cloud Tasks' call: observe what's due. Answers only to allowed service accounts. */
-async function dispatchDue(req, res, { verify = dispatch.verifyCaller, run = engine.runDue, outage = args => require('../services/outage').run(args) } = {}) {
+async function dispatchDue(req, res, { verify = dispatch.verifyCaller, run = engine.runDue, outage = args => require('../services/outage').run(args), stance = () => require('../services/securityStance').check() } = {}) {
   res.set('Cache-Control', 'no-store');
   if (!(await verify(req))) return res.status(401).json({ message: 'Unauthorized' });
   try {
@@ -95,7 +95,13 @@ async function dispatchDue(req, res, { verify = dispatch.verifyCaller, run = eng
       outageResult = await outage({ reason: reason.startsWith('outage:') ? reason.slice(7, 47) : 'backstop' })
         .then(r => ({ verdict: r.verdict }), error => ({ error: String(error?.message || error).slice(0, 120) }));
     }
-    return res.json({ ran: out.ran.length, due: out.planned.due, runs: out.ran, ...(outageResult ? { outage: outageResult } : {}) });
+    // The security stance's pass (garage check owed, devices gone quiet, a
+    // planned end) rides it the same way.
+    let stanceResult = null;
+    if (reason === 'stance') {
+      stanceResult = await stance().catch(error => ({ error: String(error?.message || error).slice(0, 120) }));
+    }
+    return res.json({ ran: out.ran.length, due: out.planned.due, runs: out.ran, ...(outageResult ? { outage: outageResult } : {}), ...(stanceResult ? { stance: stanceResult } : {}) });
   } catch (error) {
     console.error('[guardian] dispatch failed', { message: error?.message });
     // 503 makes Cloud Tasks retry; the planner reports anything still missed.

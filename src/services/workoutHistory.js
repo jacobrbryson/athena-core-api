@@ -125,6 +125,29 @@ function localDate(startedAt, offset) {
 	return new Date(new Date(startedAt).getTime() + shift).toISOString().slice(0, 10);
 }
 
+const LIFTING = /lifting|strength|functional|crossfit/i;
+/** Without zones, only a sport that is cardio by nature can count. */
+const CARDIO = /running|cycling|biking|spin|rowing|swimming|soccer|elliptical|stairmaster|hiit|jump/i;
+/**
+ * What a workout adds to a weekly cardio goal, the way the usual guideline
+ * (150 moderate minutes, or 75 hard ones) counts: zones 2-3 once, zones 4-5
+ * twice, easier minutes not at all. Lifting raises the pulse without being
+ * cardio, so it never counts.
+ */
+function cardioMinutes({ sport, minutes, minutes_in_zone: zones }) {
+	if (LIFTING.test(sport || "")) return 0;
+	if (!zones) return CARDIO.test(sport || "") ? Math.max(0, minutes || 0) : 0;
+	const z = (name) => Number(zones[`zone_${name}`]) || 0;
+	return z("two") + z("three") + 2 * (z("four") + z("five"));
+}
+
+/** Cardio minutes from `from` through `to`, both local days. */
+async function cardioBetween(profileId, from, to) {
+	const days = Math.ceil((Date.now() - Date.parse(`${from}T00:00:00Z`)) / 86400_000) + 1;
+	const rows = await list(profileId, { days, limit: 500 });
+	return rows.filter((w) => w.date >= from && w.date <= to).reduce((sum, w) => sum + w.cardio_minutes, 0);
+}
+
 /** Recorded workouts, newest first, for this profile only. */
 async function list(profileId, { days = 90, sport, limit = 100 } = {}) {
 	const lookback = Math.max(1, Math.min(Number(days) || 90, MAX_DAYS));
@@ -146,7 +169,7 @@ async function list(profileId, { days = 90, sport, limit = 100 } = {}) {
 	);
 	return rows.map((r) => {
 		const zones = typeof r.zone_durations === "string" ? JSON.parse(r.zone_durations) : r.zone_durations;
-		return {
+		const workout = {
 			date: localDate(r.started_at, r.timezone_offset),
 			start: new Date(r.started_at).toISOString(), timezone_offset: r.timezone_offset,
 			minutes: Math.round((new Date(r.ended_at) - new Date(r.started_at)) / 60000),
@@ -158,7 +181,8 @@ async function list(profileId, { days = 90, sport, limit = 100 } = {}) {
 				? Object.fromEntries(Object.entries(zones).map(([k, v]) => [k.replace(/_milli$/, ""), Math.round((Number(v) || 0) / 60000)]))
 				: null,
 		};
+		return { ...workout, cardio_minutes: cardioMinutes(workout) };
 	});
 }
 
-module.exports = { PROVIDER, record, markDeleted, fromWebhook, list, mayRecord };
+module.exports = { PROVIDER, record, markDeleted, fromWebhook, list, mayRecord, cardioMinutes, cardioBetween };

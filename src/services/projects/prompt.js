@@ -120,6 +120,7 @@ async function promptBlock(profileId) {
 			p.waitingOn ? `waiting on ${p.waitingOn}` : null,
 			needs.length ? `needs first: ${needs.slice(0, 2).join(", ")}` : null,
 			p.hardDeadline ? `deadline ${p.hardDeadline}` : null,
+			p.percentComplete != null ? `${p.percentComplete}% complete by their own estimate` : null,
 			p.progress.steps.total ? `${p.progress.steps.done}/${p.progress.steps.total} steps` : null,
 			...executionBits(stateOf.get(p.uuid), p),
 		].filter(Boolean);

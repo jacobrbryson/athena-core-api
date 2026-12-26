@@ -66,6 +66,13 @@ plain what's settled and what still needs checking. A **Materials takeoff**
 lists quantities with an optional cost range, totals the priced lines and says
 whether the high end is inside the working budget or over the ceiling.
 
+**Percent complete.** Completion is normally counted from ticked steps. When
+that's misleading — most of the work was done before the steps were written
+down — set **Percent complete** in **Edit project**, or tell me "the fence is
+90% done". Your figure then shows instead of the step count everywhere the
+project appears, and it stays until you change it: ticking steps doesn't move
+it. Clear the box, or ask me to count the steps again, to go back.
+
 **What you can do next.** Steps can **need other steps first** ("can't pour
 until the forms are built"). Order on the list is only display order — only a
 "needs first" makes a step wait. A step is **ready** when it isn't done,
@@ -235,7 +242,7 @@ the history.
   `PUT /api/v1/projects/charters/:area` — `src/controllers/projects.js`,
   `src/routes/projects.js`, behind `requireAdultActor`. Every write answers with
   the whole snapshot.
-- Schema: `db/migrations/0069_projects.up.sql`, `0070_project_entries.up.sql`, `0071_project_bindings.up.sql`, `0096_project_plan_tools.up.sql` (pin, code/version, budget, specs & materials — `athena_project_item`), `0097_project_execution.up.sql` (step dependencies, blocker follow-through, done-when, work sessions, `athena_project_pref`) (replaces `athena_home_project`
+- Schema: `db/migrations/0069_projects.up.sql`, `0070_project_entries.up.sql`, `0071_project_bindings.up.sql`, `0096_project_plan_tools.up.sql` (pin, code/version, budget, specs & materials — `athena_project_item`), `0097_project_execution.up.sql` (step dependencies, blocker follow-through, done-when, work sessions, `athena_project_pref`), `0147_project_percent_complete.up.sql` (the person's own completion figure) (replaces `athena_home_project`
   from 0037, which was empty and is no longer read)
 - Script: `scripts/importProjects.js <profileId> <file.json> [--apply]` — a
   one-time seed; re-runs only create missing keys and never overwrite app edits

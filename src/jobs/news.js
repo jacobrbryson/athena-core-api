@@ -28,6 +28,7 @@ const pool = require("../helpers/db");
 const llm = require("../services/llm");
 const news = require("../services/news");
 const places = require("../services/places");
+const embeddings = require("../services/memoryStore/embeddings");
 
 function parseArgs(argv) {
 	const args = { dryRun: false, source: null, loop: 0, limit: 30, status: false, noPlaces: false };
@@ -145,11 +146,14 @@ async function main() {
 if (require.main === module) {
 	main()
 		.then(async () => {
+			// Let this pass's memory embeds land before the pool closes.
+			await embeddings.settleBackground();
 			await pool.end().catch(() => undefined);
 			process.exit(0);
 		})
 		.catch(async (err) => {
 			console.error("[news] fatal:", err);
+			await embeddings.settleBackground();
 			await pool.end().catch(() => undefined);
 			process.exit(1);
 		});

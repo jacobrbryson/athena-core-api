@@ -87,6 +87,7 @@ const RULES = [
 	[/^\/dashboard\/health\/blood-pressure\/:uuid$/, "Blood pressure", ["update_blood_pressure", "remove_blood_pressure"]],
 	[/^\/dashboard\/health\/labs\/scan$/, "Labs", PERSON],
 	[/^\/dashboard\/health\/labs$/, "Labs", ["add_lab_result"]],
+	[/^\/dashboard\/health\/labs\/recheck$/, "Labs", ["set_lab_recheck"]],
 	[/^\/dashboard\/health\/labs\/:uuid(?:\/restore)?$/, "Labs", ["update_lab_result", "remove_lab_result"]],
 	[/^\/dashboard\/health\/prevention\/setup$/, "Prevention", PERSON],
 	[/^\/dashboard\/health\/prevention\/items\/:item$/, "Prevention", ["update_prevention_item"]],
@@ -96,6 +97,9 @@ const RULES = [
 	[/^\/dashboard\/health/, "Training", GAP],
 	[/^\/dashboard\/provisions|^\/provisions/, "Groceries and meals", GAP],
 	[/^\/dashboard\/news/, "News", GAP],
+	[/^\/dashboard\/safety-checkins/, "Home security", PERSON],
+	[/^\/dashboard\/heads-up\/propose/, "Notifications", ["set_heads_up_alerts"]],
+	[/^\/dashboard\/heads-up/, "Notifications", INTERNAL],
 	[/^\/dashboard\/(incidents\/(test|phone-alert)|texts\/incoming|alert|notifications|inbox)/, "Notifications", INTERNAL],
 	[/^\/dashboard\/incidents|^\/dashboard\/places/, "Places", GAP],
 	[/^\/dashboard\/texts/, "Texts", GAP],
@@ -109,6 +113,8 @@ const RULES = [
 	[/^\/projects\/property\/bills/, "Vehicles and taxes", ["record_vehicle_bill", "record_vehicle_notice", "record_property_tax_bill"]],
 	[/^\/projects\/property\/(vehicles|taxes)/, "Vehicles and taxes", GAP],
 	[/^\/projects\/property\/issues/, "Property issues", GAP],
+	[/^\/projects\/property\/security\/stance\/propose/, "Home security", ["set_security_stance"]],
+	[/^\/projects\/property\/security\/stance/, "Home security", INTERNAL],
 	[/^\/projects\/property\/security\/(zones|rules|subjects|guardian\/protocols)/, "Home security", PERSON],
 	[/^\/projects\/property\/security/, "Home security", GAP],
 	[/^\/projects\/property\/thermostats|^\/projects\/property$/, "Property", GAP],
@@ -129,7 +135,7 @@ const ACTION_AREA = {
 	investigate_code: "Athena herself", fix_code: "Athena herself",
 	remind_at_time: "Reminders", remind_at_place: "Reminders",
 	define_collection: "Lists and trackers", add_item: "Lists and trackers", archive_collection: "Lists and trackers",
-	put_project_session_on_calendar: "Projects", set_guardian_reports: "Home security", media_control: "Music",
+	put_project_session_on_calendar: "Projects", set_guardian_reports: "Home security", set_security_stance: "Home security", set_heads_up_alerts: "Weather alerts", log_kid_food: "Nutrition", media_control: "Music",
 };
 
 /**

@@ -1,5 +1,5 @@
 jest.mock('../helpers/db', () => ({ query: jest.fn(), getConnection: jest.fn() }));
-jest.mock('./workoutHistory', () => ({ list: jest.fn() }));
+jest.mock('./workoutHistory', () => ({ list: jest.fn(), cardioBetween: jest.fn(async () => 0) }));
 jest.mock('./nutrientFill', () => ({ ...jest.requireActual('./nutrientFill'), quickly: jest.fn(async () => {}) }));
 jest.mock('./research/fuel', () => ({ promptLine: jest.fn(async () => null) }));
 const db = require('../helpers/db');
@@ -280,6 +280,11 @@ describe('nutrients', () => {
     const text = await healthPlan.buildContext(42, { message: 'how much sodium have I had?', audience: 'adult', today: '2026-12-12' });
     expect(text).toContain('sodium 1090 / 2300 mg (known for 2 of 3 foods');
     expect(text).toContain('unknown, not zero');
+    expect(text).not.toContain('Cardio');
+    // 2026-12-12 is a Saturday; the week began on Monday the 7th.
+    workoutHistory.cardioBetween.mockResolvedValueOnce(84);
+    expect(await healthPlan.buildContext(42, { message: 'how much cardio this week?', audience: 'adult', today: '2026-12-12' })).toContain('Cardio this week, Monday through today: 84 minutes, no weekly goal set');
+    expect(workoutHistory.cardioBetween).toHaveBeenLastCalledWith(42, '2026-12-07', '2026-12-12');
   });
 
   test('three servings log three times the numbers and leave the favorite at one', async () => {

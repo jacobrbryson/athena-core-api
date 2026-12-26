@@ -122,10 +122,10 @@ module.exports = [
 		...base,
 		id: "set_nutrition_targets",
 		label: "Set nutrition and body targets",
-		describe: 'Set or clear their daily targets ("cap my sodium at 2,000", "fiber goal 35") or body goals. Only numbers they choose; never pick one for them.',
+		describe: 'Set or clear their daily targets, weekly cardio goal ("cap my sodium at 2,000", "fiber goal 35") or body goals. Only numbers they choose; never pick one for them.',
 		params: {
 			nutrition_targets:
-				"Array of { target, amount }. target is calories, protein_g, carbs_g, fat_g, water_oz, fiber_g, sugar_g, sat_fat_g, sodium_mg, potassium_mg, caffeine_mg, sleep_hours, " +
+				"Array of { target, amount }. target is calories, protein_g, carbs_g, fat_g, water_oz, fiber_g, sugar_g, sat_fat_g, sodium_mg, potassium_mg, caffeine_mg, sleep_hours, cardio_minutes (a WEEK, not a day), " +
 				"target_weight_lb, target_body_fat_percent, target_lean_mass_lb, or where a body goal started: start_weight_lb, start_body_fat_percent, start_lean_mass_lb. Optional if nutrition_targets_clear is given.",
 			nutrition_targets_clear: "Optional. Array of target names to remove.",
 		},
@@ -260,6 +260,20 @@ module.exports = [
 		summarize: (p) => records().summarizeLabEdit(p),
 		sameAs: () => false,
 		execute: (profileId, p) => records().applyLabEdit(profileId, p),
+	},
+	{
+		...base,
+		id: "set_lab_recheck",
+		label: "Set when to redo labs",
+		describe: 'Set, move or clear the date on their Labs card to have blood work done again by: "I want to retest in March". Only a date they or their doctor chose; ask if they gave none. It shows on the card and sends no reminder.',
+		params: {
+			lab_recheck_day: "YYYY-MM-DD, still to come. Required unless lab_recheck_clear is true.",
+			lab_recheck_clear: "Optional. true to take the date off.",
+		},
+		normalize: async (raw = {}, ctx = {}) => records().resolveRecheck(ctx.profileId, raw),
+		summarize: (p) => records().summarizeRecheck(p),
+		sameAs: () => false,
+		execute: (profileId, p) => records().applyRecheck(profileId, p),
 	},
 	{
 		...base,

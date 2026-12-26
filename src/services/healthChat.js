@@ -49,7 +49,7 @@ function named(name, list, label) {
 // --- Numbers a person states -------------------------------------------------
 
 const LIMITS = { ...Object.fromEntries(Object.entries(healthPlan.ENTRY).map(([k, [, max]]) => [k, max])), ...nutrients.DAILY, ...nutrients.MICROS };
-const unitOf = (f) => (f === "calories" ? "kcal" : f.split("_").at(-1).replace("percent", "%"));
+const unitOf = (f) => (f === "calories" ? "kcal" : f === "cardio_minutes" ? "minutes a week" : f.split("_").at(-1).replace("percent", "%"));
 const wordsOf = (f) => (f === "calories" ? "calories" : f.slice(0, f.lastIndexOf("_")).replace(/_/g, " ").replace("sat fat", "saturated fat"));
 const said = (numbers) => Object.entries(numbers).map(([f, n]) => `${wordsOf(f)} ${n} ${unitOf(f)}`).join(", ");
 

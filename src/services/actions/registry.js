@@ -298,6 +298,13 @@ function projectPlanFields(raw) {
 	if (out.project_budget !== undefined && out.project_budget_ceiling !== undefined && out.project_budget > out.project_budget_ceiling) {
 		throw invalid("The working budget is above the approval ceiling");
 	}
+	if (given(raw.project_percent)) {
+		const said = String(raw.project_percent).trim().replace(/\s*%$/, "");
+		const n = Number(said);
+		if (said.toLowerCase() === "steps") out.project_percent = null;
+		else if (!said || !Number.isFinite(n) || n < 0 || n > 100) throw invalid('Percent complete is 0 to 100, or "steps" to count the steps again');
+		else out.project_percent = Math.round(n);
+	}
 	if (given(raw.project_pin)) out.project_pin = onOff(raw.project_pin, "project_pin");
 	return out;
 }
@@ -313,6 +320,7 @@ function planInput(p) {
 			...(p.project_budget_ceiling !== undefined ? { ceiling: p.project_budget_ceiling } : {}),
 		};
 	}
+	if (p.project_percent !== undefined) out.percentComplete = p.project_percent;
 	if (p.project_pin !== undefined) out.pinned = p.project_pin;
 	return out;
 }
@@ -324,6 +332,7 @@ function planSummary(p) {
 		p.project_revision ? `version ${p.project_revision}` : null,
 		p.project_budget !== undefined ? `working budget $${p.project_budget}` : null,
 		p.project_budget_ceiling !== undefined ? `approval ceiling $${p.project_budget_ceiling}` : null,
+		p.project_percent === null ? "count completion from the steps again" : p.project_percent !== undefined ? `set it to ${p.project_percent}% complete` : null,
 		p.project_pin === true ? "move it to the front of the line" : p.project_pin === false ? "unpin it" : null,
 	].filter(Boolean);
 }
@@ -398,6 +407,8 @@ const ACTIONS = [
 	...require('../collections/actions'),
 	// Food corrections, favorites, targets and symptoms (owner-authorized 2026-12-12).
 	...require('./healthActions'),
+	// Security stance and heads-up alerts (owner-authorized 2026-12-26): never standing.
+	...require('./securityActions'),
 	{
 		id: "update_grocery_list",
 		label: "Update the grocery list",
@@ -2374,7 +2385,7 @@ const ACTIONS = [
 		standing: true,
 		describe:
 			"Change one of their existing projects: mark it started, on hold or dropped; add a step; tick a step " +
-			'off; add a note; set a deadline, priority, budget, version or what done looks like ("I finished the gutters", "the porch is waiting on the ' +
+			'off; add a note; set a deadline, priority, budget, percent complete, version or what done looks like ("I finished the gutters", "the porch is waiting on the ' +
 			'lights", "add buying batts to the attic project"). Name the project exactly as it appears in their projects list. ' +
 			"A project that says what done looks like is closed with close_out_project, never by marking it done here. " +
 			"Blocking a step, its prerequisites and its acceptance criteria are update_project_step.",
@@ -2393,6 +2404,8 @@ const ACTIONS = [
 			project_revision: "A new spec version, e.g. 1.3 — logged in the journal with project_note as what changed. Optional.",
 			project_budget: "Working budget in dollars. Optional.",
 			project_budget_ceiling: "Approval ceiling in dollars. Optional.",
+			// Owner, 2026-12-26: a completion figure of their own, over the step count.
+			project_percent: 'How far along they say it is, 0 to 100 ("the fence is 90% done"), or "steps" to count the steps again. Only a figure they gave. Optional.',
 			project_pin: '"on" to move it to the front of the line, "off" to unpin — only when they asked. Optional.',
 			project_item: "A spec or material line to add, e.g. \"Gate width\". Optional.",
 			project_item_kind: '"spec" (a measurement or decision) or "material". Default "spec".',

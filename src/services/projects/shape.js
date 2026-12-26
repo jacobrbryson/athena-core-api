@@ -68,6 +68,13 @@ const read = {
 		if (!Number.isFinite(n) || Math.abs(n) > 1e8) throw bad("That number does not look right.");
 		return Math.round(n * 100) / 100;
 	},
+	percent(value, fallback) {
+		if (value === undefined) return fallback;
+		if (value === null || value === "") return null;
+		const n = Number(value);
+		if (!Number.isFinite(n) || n < 0 || n > 100) throw bad("Percent complete is between 0 and 100.");
+		return Math.round(n);
+	},
 	date(value, fallback, label = "That date") {
 		if (value === undefined) return fallback;
 		if (!value) return null;
@@ -191,6 +198,7 @@ function normalizeProject(input = {}, existing = null) {
 		budget_working: read.money(budget.working, e.budget?.working ?? null),
 		budget_ceiling: read.money(budget.ceiling, e.budget?.ceiling ?? null),
 		budget_note: read.text(budget.note, 190, e.budget?.note ?? null),
+		percent_complete: read.percent(input.percentComplete, e.percentComplete ?? null),
 		done_when: read.text(input.doneWhen, 4000, e.doneWhen ?? null),
 	};
 	// What they have ticked off on the closeout checklist, by criterion text, so
@@ -424,6 +432,8 @@ function toProject(row) {
 		revision: row.revision || null,
 		pinnedAt: row.pinned_at || null,
 		budget: { working: num(row.budget_working), ceiling: num(row.budget_ceiling), note: row.budget_note || null },
+		// Their own figure; null means progress is counted from the steps.
+		percentComplete: num(row.percent_complete),
 		doneWhen: row.done_when || null,
 		doneWhenConfirmed: json(row.done_when_confirmed) || [],
 		outcomeConfirmedAt: row.outcome_confirmed_at || null,

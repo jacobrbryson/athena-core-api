@@ -73,6 +73,18 @@ describe('update_project plan fields (0096/0097)', () => {
     expect(journal.add).toHaveBeenCalledWith(1, 'p1', { type: 'decision', body: 'v1.3 — Gate moved 6 in' }, { source: 'chat' });
   });
 
+  it('sets their own percent complete, or goes back to counting steps', async () => {
+    const p = await a().normalize({ project: 'side yard', project_percent: '90%' }, ctx);
+    expect(a().summarize(p)).toBe('"Side yard": set it to 90% complete');
+    await a().execute(1, p);
+    expect(store.update).toHaveBeenLastCalledWith(1, 'p1', { percentComplete: 90 });
+    const back = await a().normalize({ project: 'side yard', project_percent: 'steps' }, ctx);
+    expect(a().summarize(back)).toBe('"Side yard": count completion from the steps again');
+    await a().execute(1, back);
+    expect(store.update).toHaveBeenLastCalledWith(1, 'p1', { percentComplete: null });
+    for (const bad of ['110', 'nearly', '%']) await expect(a().normalize({ project: 'side yard', project_percent: bad }, ctx)).rejects.toThrow(/0 to 100/);
+  });
+
   it('refuses a budget above its ceiling, and adds and verifies specs', async () => {
     await expect(a().normalize({ project: 'side yard', project_budget: 5000, project_budget_ceiling: 4200 }, ctx)).rejects.toThrow(/above the approval ceiling/);
     store.itemsOf.mockResolvedValue([[{ uuid: 'i1', label: 'Gate location', kind: 'spec', status: 'pending' }]]);

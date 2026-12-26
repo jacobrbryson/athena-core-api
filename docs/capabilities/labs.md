@@ -6,7 +6,7 @@ where: Health → Labs, or by talking to me
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [lab results, my labs, blood test, blood work, bloodwork, cholesterol, ldl, hdl, apob, triglycerides, a1c, glucose result, liver enzymes, kidney function, lab report, add a lab result]
+triggers: [recheck date, retest, lab results, my labs, blood test, blood work, bloodwork, cholesterol, ldl, hdl, apob, triglycerides, a1c, glucose result, liver enzymes, kidney function, lab report, add a lab result]
 ---
 
 ## What I can do
@@ -23,10 +23,17 @@ would be very unusual, or something I couldn't read clearly.
 By talking, you can ask what a result was or how it changed, and ask me to add,
 fix or remove one result. I put that on a card and you approve it.
 
+You can set a date to test again by, on the card or by telling me ("I want to
+retest in March"). It stays on the Labs card until you save results from around
+that date or later. I don't send a reminder.
+
 ## Where to find it
 
 On the **Health** page, the **Labs** card shows your latest report and anything
 outside the lab's range. **Add results** starts with photos.
+
+**Set a recheck date**, beside it, offers 3 months, 6 months, a year or any day.
+Once it's set, tap **Change** next to the date to move it or take it off.
 
 **All results** on that card opens the Labs page:
 
@@ -56,6 +63,7 @@ outside the lab's range. **Add results** starts with photos.
   sign in to a patient portal.
 - A photo goes to the AI model I use for pictures, which can be Google's. It's
   read once and not kept. Crop out your name and address first if you'd rather.
+- An early test, more than a month before your recheck date, leaves the date up.
 - "In range" means that lab's printed range, not a target for you.
 - I don't diagnose, or suggest starting, stopping or changing a medicine. Take
   questions about a result to your doctor.
@@ -68,6 +76,7 @@ outside the lab's range. **Add results** starts with photos.
 - Backend: `src/services/labResults.js`, `src/services/labMarkers.js` (test names, units, plausible values), `src/services/labScan.js` (photo → draft, writes nothing), `src/controllers/healthRecords.js`
 - Migration: `db/migrations/0141_labs_and_blood_pressure.up.sql` — `lab_report`, `lab_result`
 - Routes (`src/routes/companion.js`): `GET|POST /api/v1/dashboard/health/labs`, `POST /labs/scan`, `PUT|DELETE /labs/:uuid`, `POST /labs/:uuid/restore`
+- Recheck date (2026-12-26): `lab_recheck` (migration `0145_cardio_goal_and_lab_recheck`), `PUT /labs/recheck`, chat action `set_lab_recheck`. Shown only; no push.
 - Chat (owner-authorized 2026-12-25): `add_lab_result`, `update_lab_result`, `remove_lab_result` in `src/services/actions/healthActions.js`, always asked, never standing; decided in `src/services/healthRecordsChat.js`. Read through `labResults.buildContext`.
 - Tests: `src/services/labResults.test.js`, `src/services/labScan.test.js`, `src/services/healthRecordsChat.test.js`
 - Notes: a scan needs `health_data` consent. Values and names are never logged, and memory extraction skips them. Flip to `live` once photos of several real reports have read correctly. Design: `docs/architecture/labs-and-blood-pressure.md`.

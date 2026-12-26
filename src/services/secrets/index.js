@@ -109,8 +109,11 @@ async function getSecret(name, opts = {}) {
 		throw new Error("getSecret() requires a secret name");
 	}
 	// `optional`: a setting with a default (ALPACA_DATA_FEED, TRADING_EXTRA_EVENTS).
-	// Its absence is the normal state, so NOT_FOUND is cached for the full TTL
-	// and not logged. Every other failure still warns.
+	// Its absence is the normal state, so it is cached for the full TTL and not
+	// logged. Secret Manager reports a secret that does not exist as
+	// PERMISSION_DENIED (7), not NOT_FOUND (5), when the runtime account's
+	// grant is per-secret — so both count as absent here. Every other failure
+	// still warns.
 	const { forceRefresh = false, version = "latest", optional = false } = opts;
 
 	// Env always wins, and is never cached — process.env is already the cache,
@@ -139,10 +142,11 @@ async function getSecret(name, opts = {}) {
 			// short negative cache; anything else may be transient, so let the
 			// next call retry immediately.
 			const code = err?.code;
-			if (code === 5 || code === 7) {
-				cache.set(name, { value: null, expiresAt: Date.now() + (optional && code === 5 ? ttl() : MISS_TTL_MS) });
+			const absent = code === 5 || code === 7;
+			if (absent) {
+				cache.set(name, { value: null, expiresAt: Date.now() + (optional ? ttl() : MISS_TTL_MS) });
 			}
-			if (optional && code === 5) return null;
+			if (optional && absent) return null;
 			console.warn(
 				`[secrets] Could not read ${name} from Secret Manager:`,
 				err?.message || err

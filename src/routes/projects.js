@@ -29,6 +29,11 @@ router.get('/property/thermostats', require('../controllers/propertyThermostats'
 router.put('/property/thermostats/sleep-device', json, require('../controllers/propertyThermostats').setSleepDevice);
 const security = require('../controllers/propertySecurity');
 router.get('/property/security', security.list);
+// The house's security stance (docs/capabilities/security-stance.md).
+const stance = require('../controllers/securityStance');
+router.get('/property/security/stance', stance.overview);
+router.post('/property/security/stance/propose', json, stance.propose);
+router.post('/property/security/stance/not-now', json, stance.decline);
 router.get('/property/security/devices/:serial/snapshot', security.snapshot);
 router.post('/property/security/devices/:serial/clip', json, security.clip);
 router.get('/property/security/media', security.listMedia);

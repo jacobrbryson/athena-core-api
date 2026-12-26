@@ -1,0 +1,9 @@
+DROP TABLE IF EXISTS athena_heads_up_situation;
+DROP TABLE IF EXISTS athena_heads_up_pref;
+DROP TABLE IF EXISTS athena_feature_offer;
+DROP TABLE IF EXISTS athena_safety_checkin_reply;
+DROP TABLE IF EXISTS athena_safety_checkin;
+DROP TABLE IF EXISTS athena_security_device_state;
+DROP TABLE IF EXISTS athena_security_stance_proof;
+DROP TABLE IF EXISTS athena_security_stance_change;
+DROP TABLE IF EXISTS athena_security_stance;

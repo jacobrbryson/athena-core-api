@@ -1,5 +1,10 @@
 # Capability ledger
 
+- 2026-12-26 — Percent complete on a project: your own figure shows instead of the count of ticked steps, set in Edit project or by telling me; clear it to count steps again — `projects.md` (status: live)
+- 2026-12-26 — Security stances, version 1: set the house to Home, Elevated, Locked Up or LOCK DOWN by asking or on Properties → Security, always with an approval; more alerts, a garage check and automatic short clips while it's raised, and an I'm safe / I need help check-in for the household in LOCK DOWN. No router, so it doesn't cut the internet. Needs migration 0146 before deploy, and the proxy's sign-in change for leaving LOCK DOWN. Not deployed yet — `security-stance.md`, `eufy-security.md` (status: partial)
+- 2026-12-26 — Heads-up alerts: one message when separate warnings add up, updated as one situation with one all-clear; off until you ask, take her offer, or flip the switch on Properties → Security. Needs migration 0146 before deploy. Not deployed yet — `heads-up-alerts.md` (status: partial)
+- 2026-12-26 — Weekly cardio goal: this week's cardio minutes from WHOOP heart-rate zones against a goal, on the Progress card, with hard minutes counted double; set it there or by asking — `training-and-nutrition.md` (status: partial)
+- 2026-12-26 — Labs recheck date: a day to test again by on the Labs card, set there or by asking, cleared by results from around that date; no reminder is sent — `labs.md` (status: partial)
 - 2026-12-26 — Prevention checklist: the vaccines and screenings that fit your age, what you've had and what's due, private to you, with saved blood pressure and labs counted by themselves; tell Athena when you have one — `prevention.md` (status: partial)
 - 2026-12-26 — Fiber and saturated fat for every food: estimated when no label gave them and marked as estimates, shown with sodium against daily targets, with a suggested saturated fat limit and insights — `training-and-nutrition.md` (status: partial)
 

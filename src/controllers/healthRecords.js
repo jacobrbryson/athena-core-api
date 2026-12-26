@@ -45,6 +45,7 @@ module.exports = {
 	scanLabs: handler("read that photo", async (id, req, res) => res.json(await labScan.scan(id, req.body || {}))),
 	addLabs: handler("save those results", async (id, req, res) => res.status(201).json(await labResults.add(id, req.body || {}))),
 	updateLabs: handler("save those results", async (id, req, res) => found(res, await labResults.update(id, req.params.uuid, req.body || {}))),
+	setLabRecheck: handler("save that date", async (id, req, res) => res.json(await labResults.setRecheck(id, req.body?.recheck_on))),
 	removeLabs: handler("remove that report", async (id, req, res) => found(res, await labResults.remove(id, req.params.uuid))),
 	restoreLabs: handler("bring that report back", async (id, req, res) => found(res, await labResults.restore(id, req.params.uuid))),
 };

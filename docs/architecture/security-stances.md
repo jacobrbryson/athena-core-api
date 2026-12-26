@@ -1,7 +1,10 @@
 # Security stances
 
-**Status: design only (2026-11-14). Nothing here is built.** Open questions are
-marked **OPEN** and collected at the end.
+**Status: [version 1](#version-1-no-router-needed) built 2026-12-26
+(`src/services/securityStance/`), migration 0146 and deploy pending; the rest is
+design only.** On 2026-12-26 the owner decided to go ahead without the router.
+The rest of this document is the full design version 1 grows into. Open questions are marked
+**OPEN** and collected at the end.
 
 A household-wide setting, picked under Companion → Property → Security, that
 tells every part of Athena how watchful to be right now. Four stances, from
@@ -20,6 +23,68 @@ makes the house **self-sufficient**: local processing, local evidence, local
 presence, a way to account for every person, with outside links used only
 when they are available and trusted.
 
+## Version 1: no router needed
+
+Everything here uses sources Athena already has: cameras, sightings, Nest, the
+Guardian sweep, the outage watch and phones that share location.
+
+| | Home | Elevated | Locked Up | LOCK DOWN |
+|---|---|---|---|---|
+| **Camera alerts** | As today | Every unknown person or vehicle | Every person, vehicle and motion event | Same as Locked Up |
+| **House alerts** | As today | + a camera, thermostat or the bridge going offline | + every thermostat change Athena sees | Same as Locked Up |
+| **Garage check** | Nightly sweep | + once on entering | + once on entering, then rechecks of anything open | Same as Locked Up |
+| **Clips** | On request | On request | A short clip of each unknown person | A short clip of each person |
+| **Family check-in** | No | No | No | "I'm safe / I need help" to everyone in the household |
+| **To lower it** | n/a | An authorized adult | The owner | The owner, with a fresh sign-in |
+
+**What version 1's LOCK DOWN does not do.** It does not cut the internet, run
+Athena locally, find unknown devices on the Wi-Fi or keep phone locations in the
+house. The approval card and the banner must say so: "This does not disconnect
+the internet. Alerts still depend on it." If the house loses its connection,
+Athena can say only that it went quiet.
+
+### Finding it and changing it
+
+It must never be buried in settings.
+
+- **See it:** the current stance is a labelled button at the top of Property →
+  Security, and a chip on Home whenever it is above Home. Tapping either opens
+  the four choices.
+- **Ask:** "lock the house up", "we're leaving for the weekend", "what's the
+  house set to?"
+- **Athena suggests it:** in conversation, or as a card on Home, with her
+  reason: "Your calendar has everyone at the lake until Sunday. Switch to Locked
+  Up?" She may also suggest going back to Home when people return. A suggestion
+  never changes the stance. After **Not now**, she doesn't repeat it for the same
+  trip.
+- **Always one approval card,** listing what will change and any planned end. At
+  the planned end she asks whether to lower it; it never lowers itself.
+
+### Who is home, without the router
+
+A suggestion can use the calendar and phones that already share location. The
+phone reports only "arrived home" or "left home", with no trail. Location sharing
+is adults-only today, so children count as **unknown**, never as away, until the
+owner and family choose otherwise. Unknown is shown as unknown, and version 1
+never suggests Locked Up on phone signals alone if anyone's status is unknown;
+it asks "Is everyone out?" instead.
+
+### Before building version 1
+
+1. **Owner's explicit OK for the action layer:** one new action to change the
+   stance, never standing in version 1.
+2. **Quiet hours:** until the owner says otherwise, pushes wait for quiet hours
+   to end, in every stance. See the open question below.
+3. **Automatic clips are new.** Security currently promises that images and clips
+   are captured only on request or by a Guardian check. The approval card must
+   name automatic clips, and that text must change with the feature. Clips and
+   battery cameras also need a real test, since clip recording was untested when
+   its capability file was written.
+4. **Motion with nobody in frame** must reach the server as its own event for
+   "every motion event" to be true; confirm this in the bridge.
+5. **The check-in** is the same piece as the
+   [family rally plan](family-rally-plan.md) check-in. Build it once.
+
 ## What a stance is (and is not)
 
 - **One row per household** with the current stance, who set it, when, why,
@@ -34,7 +99,7 @@ when they are available and trusted.
 - **Visible to everyone it affects.** Every family member's phone shows the
   current stance and that presence is being used. Nothing happens silently.
 
-### Stance matrix
+### Full stance matrix (beyond version 1)
 
 | | Home | Elevated | Locked Up | LOCK DOWN |
 |---|---|---|---|---|
@@ -86,7 +151,7 @@ are Android.**
 
 | Signal | Source | Notes |
 |---|---|---|
-| Wi-Fi association | Router client list | The most reliable signal; needs nothing on the phone. Also gives a **device inventory**: an unknown device joining while everyone is away is a top-tier anomaly. Needs router access (**OPEN**: router make/model). |
+| Wi-Fi association (later) | Router client list | Not in version 1. The most reliable signal; needs nothing on the phone. Also gives a **device inventory**: an unknown device joining while everyone is away is a top-tier anomaly. Needs router access (**OPEN**: router make/model). |
 | Phone location | Companion APK geofences + silent-FCM fix (reuses place reminders and travel distance) | Android keeps revoking "Allow all the time"; the app must watch that permission and report losing it, never go quiet (see the place-reminders lesson from 10-24). |
 | Watches | WHOOP over BLE (exists), plus any watch on home Wi-Fi | A second presence signal. Using **heart rate** for anomalies would reverse the owner's 09-29 "plain store, no trigger" decision (**OPEN**). |
 | Mismatches | Derived | e.g. a phone away while its owner's watch joins home Wi-Fi, or every phone away but motion in the garage. Plain code, no model. |
@@ -198,28 +263,33 @@ never a timer that unlocks the house by itself.
 
 ## Build phases (value first)
 
-1. **Stances + every-change notifications.** The household stance row, history,
-   Security tab picker, the per-stance notification and sightings settings.
-   Uses existing sources only.
-2. **Presence.** Router Wi-Fi presence + device inventory, APK presence and
-   permission watch, family-visible indicator, stance suggestions.
+1. **Version 1, no router.** The stance row, history, picker, Home chip, chat and
+   suggestions, per-stance alerts, garage checks, clips and the LOCK DOWN
+   check-in. Existing sources only.
+2. **Presence.** Phone home/away with a permission watch and a family-visible
+   indicator.
 3. **Anomaly scanning.** Baseline, code checks, per-stance Cloud Task chains,
    proposed raises.
 4. **Power.** UPS via NUT on BT-ONE, then solar if bought.
-5. **LOCK DOWN.** Router allowlist + recovery script, local evidence +
-   encrypted off-site, house-only location, family check-in, then local Athena
-   on BT-ONE.
+5. **Router, once known.** Wi-Fi presence, device inventory, and the internet
+   allowlist with its recovery script.
+6. **Full LOCK DOWN.** Local evidence + encrypted off-site copy, house-only
+   location, then local Athena on BT-ONE.
 
 Each phase ships with its capability file and LEDGER line
 (`docs/capabilities/`).
 
 ## Open questions
 
-- **Router make/model.** The owner is getting this; it blocks Wi-Fi presence and
-  the network cutoff.
-- **Quiet hours:** should Locked Up and/or LOCK DOWN push through them?
-- **Second check** for lowering out of LOCK DOWN: PIN, second adult, or fresh sign-in?
-- **Elevated:** exactly who is away (owner only, or any adult) and does it
+- **Quiet hours:** should camera alerts push through them in Locked Up and LOCK
+  DOWN? Recommended: yes, for people and vehicles only, because an alert about
+  someone at an empty house is little use in the morning. Needs the owner's
+  explicit yes, recorded in AGENTS.md.
+- **Router make/model.** No longer blocks version 1. Needed for Wi-Fi presence
+  and the internet cutoff.
+- **Second check** for lowering out of LOCK DOWN: version 1 assumes a fresh
+  sign-in; a PIN or second adult could be added.
+- **Elevated:** version 1 assumes it is set by hand for any reason. Should it
   change anything the family at home sees?
 - **Heart rate** as an anomaly source (reverses the 09-29 decision)?
 - **UPS/solar** choices, once bought.

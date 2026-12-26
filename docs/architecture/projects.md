@@ -627,6 +627,9 @@ material takeoff, a working budget and an approval ceiling.
   version…" in the app bumps `revision` and writes a `decision` journal entry,
   so the history lives in the journal, not in a versions table.
 - `budget_working`, `budget_ceiling`, `budget_note` — working ≤ ceiling.
+- `percent_complete` (0147, 2026-12-26) — the person's own figure, 0–100, shown
+  over the step count; null counts the steps. Display only: ranking, next
+  actions and closeout still read the steps and "done when".
 - `athena_project_item` — `spec` or `material` rows, each `confirmed`,
   `pending` (to verify) or `estimate`; materials carry an optional cost range
   that the app totals against the budget.

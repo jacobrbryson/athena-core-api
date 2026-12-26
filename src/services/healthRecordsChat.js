@@ -223,7 +223,21 @@ async function applyLabRemoval(profileId, p) {
 	return { ref: p.uuid, detail: null };
 }
 
+/** "Remind me on the Labs card to retest in March": a day they chose, or their doctor did. */
+async function resolveRecheck(profileId, raw = {}, now = new Date()) {
+	await adultOnly(profileId);
+	if (raw.lab_recheck_clear === true || raw.lab_recheck_clear === "true") return { on: null };
+	if (!given(raw.lab_recheck_day)) throw invalid("Ask what day they want to test again by (lab_recheck_day)");
+	return { on: checked(() => labResults.recheckDay(String(raw.lab_recheck_day).trim(), now)) };
+}
+const summarizeRecheck = (p) => (p.on ? `Show "recheck by ${p.on}" on your Labs card (no reminder is sent)` : "Take the recheck date off your Labs card");
+async function applyRecheck(profileId, p) {
+	await labResults.setRecheck(profileId, p.on);
+	return { ref: null, detail: null };
+}
+
 module.exports = {
+	resolveRecheck, summarizeRecheck, applyRecheck,
 	resolvePressure, summarizePressure, applyPressure, resolvePressureEdit, summarizePressureEdit, applyPressureEdit,
 	resolvePressureRemoval, summarizePressureRemoval, applyPressureRemoval,
 	resolveWeek, summarizeWeek, applyWeek, resolveWeekEnd, summarizeWeekEnd, applyWeekEnd,

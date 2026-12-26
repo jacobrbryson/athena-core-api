@@ -141,6 +141,44 @@ async function outagePass() {
 }
 
 /**
+ * The security stance's backstop (services/securityStance): while the house is
+ * above Home, ask the core service to look for devices gone quiet, run a
+ * garage check still owed, and ask about a planned end. DB only here.
+ */
+async function stancePass() {
+	if (args.status || args.dryRun) return;
+	try {
+		const reason = await require("../services/securityStance").backstopDue();
+		if (!reason) return;
+		const sent = await require("../services/guardianEngine/dispatch").dispatchNow({ reason });
+		log(`security stance: ${sent.ok ? `checked (${sent.body?.stance?.stance || sent.body?.stance?.error || "?"})` : `not delivered (${sent.skipped || sent.status || sent.error})`}`);
+	} catch (error) {
+		if (error.code !== "ER_NO_SUCH_TABLE") log("security stance failed:", error.message);
+	}
+}
+
+/**
+ * Heads-up alerts (services/headsUp) for the people who turned them on, after
+ * everything above has recorded what it found; then any of these two
+ * features' pushes that quiet hours held. Never fails the pass.
+ */
+async function headsUpPass() {
+	if (args.status || args.dryRun) return;
+	try {
+		const out = await require("../services/headsUp").runAll();
+		for (const r of out) if (!["quiet", "ongoing"].includes(r.state)) log(`heads-up: profile ${r.profileId} ${r.state}${r.error ? ` (${r.error})` : ""}`);
+	} catch (error) {
+		if (error.code !== "ER_NO_SUCH_TABLE") log("heads-up failed:", error.message);
+	}
+	try {
+		const { released } = await require("../services/heldNudge").releaseHeld(["security_stance", "safety_checkin", "heads_up"]);
+		if (released) log(`held overnight, sent now: ${released}`);
+	} catch (error) {
+		log("held alerts not released:", error.message);
+	}
+}
+
+/**
  * The trading monitor's backstop (services/trading/monitor.js). During market
  * hours, with someone's trading notifications on, ask the core service for a
  * tick; it ignores the ask while its own Cloud Tasks chain is alive, so this
@@ -195,6 +233,7 @@ async function pass() {
 	await weatherAlertPass();
 	await guardianPass();
 	await outagePass();
+	await stancePass();
 	await tradingPass();
 	await missionPass();
 	if (!args.dryRun) {
@@ -202,6 +241,7 @@ async function pass() {
 		catch (err) { if (err.code !== 'ER_NO_SUCH_TABLE') log('Work notifications unavailable:', err.message); }
 	}
 	const out = await watch.runOnce({ dryRun: args.dryRun, force: args.force });
+	await headsUpPass();
 	const { results } = out;
 	if (out.skipped) return log(`not due (every ${minutes(out.everyMs)}, ${out.why}); next in ${minutes(out.nextInMs)}`);
 	log(`weather: read; next read in ${minutes(out.everyMs)} (${out.why})`);

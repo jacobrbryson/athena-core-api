@@ -75,3 +75,15 @@ test('a recheck goes to the package watch, never the sightings log, and still ne
   expect(sightings.record).not.toHaveBeenCalled();
   expect(r.json).toHaveBeenCalledWith({ recheck: [] });
 });
+test('the stance hears every event, one whose picture could not be read included', async () => {
+  const headers = { authorization: `Bearer ${TOKEN}` };
+  const stance = jest.fn().mockResolvedValue({});
+  await controller.receiveWith(req(headers), res(), { stance, checkMissions: jest.fn() });
+  expect(stance).toHaveBeenLastCalledWith(expect.objectContaining({ written: [{ label: 'Wynter' }], unread: false }));
+  await controller.receiveWith(req(headers, { event: { kind: 'motion' } }), res(), { stance, checkMissions: jest.fn(), record: jest.fn().mockResolvedValue([]) });
+  expect(stance).toHaveBeenLastCalledWith(expect.objectContaining({ written: [], unread: true }));
+  const r = res();
+  await controller.receiveWith(req(headers), r, { stance, checkMissions: jest.fn(), record: jest.fn().mockRejectedValue(new Error('model down')) });
+  expect(stance).toHaveBeenLastCalledWith(expect.objectContaining({ written: [], unread: true }));
+  expect(r.status).toHaveBeenLastCalledWith(503);
+});

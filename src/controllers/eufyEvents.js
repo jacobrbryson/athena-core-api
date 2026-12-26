@@ -61,7 +61,10 @@ async function recheck(req, res, { recheckWith = packageWatch.recheck } = {}) {
 /** A Guardians mission waiting on this camera. Loaded here because that side wires in push and the runner. */
 const missionCheck = (event, frame) => require('../services/guardianMissions/cameraCheck').onEvent(event, frame, { llm: require('../services/llm') });
 
-async function receive(req, res, { record = sightings.record, recheckWith, watch = packageWatch.onSightings, checkMissions = missionCheck } = {}) {
+/** The house's security stance: alerts and automatic clips while it is above Home. Never throws. */
+const stanceCheck = args => require('../services/securityStance').onCameraEvent(args);
+
+async function receive(req, res, { record = sightings.record, recheckWith, watch = packageWatch.onSightings, checkMissions = missionCheck, stance = stanceCheck } = {}) {
   res.set('Cache-Control', 'no-store');
   if (!authorized(req)) return res.status(401).json({ message: 'Unauthorized' });
   if (req.body?.event?.kind === 'recheck') return recheck(req, res, recheckWith ? { recheckWith } : {});
@@ -71,8 +74,15 @@ async function receive(req, res, { record = sightings.record, recheckWith, watch
   } catch (error) {
     if (error.status === 400) return res.status(400).json({ message: error.message });
     console.error('[eufy events] sighting failed', { code: error?.code || null, message: error?.message });
+    // The picture couldn't be read or logged, but something happened: a house
+    // that is Locked Up still says so.
+    await stance({ event: req.body?.event, written: [], unread: true });
     return res.status(503).json({ message: 'Sighting could not be recorded' });
   }
+  // Started now, while whoever it is may still be there, and awaited at the
+  // end: a clip takes some seconds and nothing below should wait for it.
+  const stanceDone = Promise.resolve(stance({ event: req.body?.event, written, unread: !req.body?.frame }))
+    .catch(error => console.warn('[eufy events] stance check failed', { message: error?.message }));
   // Recorded; alerts are best-effort from here. The scheduled initiative pass
   // is the backstop for anyone this misses.
   try {
@@ -99,6 +109,7 @@ async function receive(req, res, { record = sightings.record, recheckWith, watch
   } catch (error) {
     console.warn('[eufy events] package watch failed', { message: error?.message });
   }
+  await stanceDone;
   return res.status(200).json({ sightings: written.length, ...(asks.length ? { recheck: asks } : {}) });
 }
 

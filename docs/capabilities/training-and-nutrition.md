@@ -6,7 +6,7 @@ where: Health page → Training Program card (Week N of N) and Nutrition card (T
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, sodium, salt, fiber, fibre, saturated fat, sat fat, sugar intake, caffeine, potassium, vitamins, micronutrients, search food, usda, servings, portions, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
+triggers: [cardio goal, cardio minutes, weekly cardio, nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, sodium, salt, fiber, fibre, saturated fat, sat fat, sugar intake, caffeine, potassium, vitamins, micronutrients, search food, usda, servings, portions, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
 ---
 
 ## What I can do
@@ -126,6 +126,13 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   a fiber goal and limits for saturated fat and sodium. With no saturated fat
   limit set, it suggests one from your calories: 6%, the American Heart
   Association's figure for lowering LDL.
+- **Fiber, saturated fat and sodium today:** on the Health page's Nutrition card
+  under the rings once food is logged, in **Today**, and on the Nutrition page.
+- **Weekly cardio goal:** the Progress card shows this week's cardio minutes,
+  Monday to Sunday, against a goal you set in **Edit targets** (150 is the usual
+  guideline) or by telling me. I count WHOOP's heart-rate zones: zones 2 and 3
+  once, zones 4 and 5 double. Easier minutes and lifting don't count. The
+  **Cardio** tab charts the last six weeks. It needs WHOOP workouts.
 - **Body targets:** the Progress card → **Edit targets** (top right) sets a
   goal and a "starting from" for weight (lb), body fat (%) and lean mass (lb).
   A blank start means today's reading. Each shows now, the goal, a progress
@@ -224,6 +231,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
 - Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.
 - Changing by talking (owner-authorized 2026-12-12): `update_food_entry`, `remove_food_entry`, `change_favorite_food`, `set_nutrition_targets` in `src/services/actions/healthActions.js`, decided in `src/services/healthChat.js` (adult check, name matching, ranges; numbers are for one serving; weights in lb). None may be standing. `log_food` takes `food_servings`. They are `jsonParams` actions (see `registry.js`).
+- Weekly cardio goal (2026-12-26): `nutrition_target.cardio_minutes` (migration `0145_cardio_goal_and_lab_recheck`, before deploy); what counts is `workoutHistory.cardioMinutes`, sent with each workout as `cardio_minutes`. Set by talking through `set_nutrition_targets`.
 - Body targets (2026-12-04): migrations `0132_body_targets` (`target_body_fat_percent`, `target_lean_mass_kg`) and `0133_body_target_starts` (`target_weight_kg`, `start_weight_kg`, `start_body_fat_percent`, `start_lean_mass_kg`; carries the old range's high end over as the goal, leaves `target_weight_low/high_kg` unread). `saveTargets` now writes only the fields sent (the daily form and `BodyTargetsEditor` each save their own); `targets()` reads `SELECT *` so the page still loads before the migration. UI: `BodyTargetsEditor`, `towardGoal`, `GoalRow` in `HealthPage.tsx`.
 - Tests: `src/services/healthPlan.test.js`, `src/services/foodScan.test.js`, `src/services/foodSearch.test.js`, `src/services/foodLog.test.js`, `src/services/healthChat.test.js`
 - Notes: "done" from WHOOP is computed on read from `athena_workout` (via `workoutHistory.list`), never stored, so a deleted workout can't leave a stale tick. The client sends its local date (`today=`) because the server can't know the person's day. Hero image: `companion/public/assets/heart.png`.

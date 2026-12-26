@@ -78,3 +78,15 @@ test('a child is refused before anything is read', async () => {
   await expect(chat.resolveLabRemoval(1, { lab_entry: 'ApoB' }, NOW)).rejects.toThrow('adult');
   expect(labs.reports).not.toHaveBeenCalled();
 });
+
+test('a recheck date always asks, says the day, and promises no reminder', async () => {
+  expect(registry.get('set_lab_recheck')).toMatchObject({ standing: false, jsonParams: true, consentType: 'action_authority' });
+  jest.spyOn(labs, 'setRecheck').mockResolvedValue({});
+  const p = await chat.resolveRecheck(1, { lab_recheck_day: '2027-03-26' }, NOW);
+  expect(chat.summarizeRecheck(p)).toBe('Show "recheck by 2027-03-26" on your Labs card (no reminder is sent)');
+  await chat.applyRecheck(1, p);
+  expect(labs.setRecheck).toHaveBeenCalledWith(1, '2027-03-26');
+  expect(await chat.resolveRecheck(1, { lab_recheck_clear: true }, NOW)).toEqual({ on: null });
+  await expect(chat.resolveRecheck(1, {}, NOW)).rejects.toMatchObject({ code: 'invalid_action_params' });
+  await expect(chat.resolveRecheck(1, { lab_recheck_day: '2025-03-26' }, NOW)).rejects.toMatchObject({ code: 'invalid_action_params' });
+});

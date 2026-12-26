@@ -57,10 +57,14 @@ const PLAN_COLUMNS = [
 // Added by 0097 (execution). On an update they are written whenever the row
 // already has them — so clearing works — and on a create only when mentioned.
 const OUTCOME_COLUMNS = [["done_when", "doneWhen"], ["done_when_confirmed", "doneWhenConfirmed"]];
+// Added by 0147. The app's editor sends every field, so a blank one is skipped
+// where the column doesn't exist yet; a real figure is not dropped quietly.
+const percentColumn = (input, row) => (row && "percent_complete" in row) || (input.percentComplete ?? "") !== "";
 const columnsFor = (input, row = null) => [
 	...PROJECT_COLUMNS,
 	...PLAN_COLUMNS.filter(([, key]) => input[key] !== undefined).map(([c]) => c),
 	...OUTCOME_COLUMNS.filter(([c, key]) => input[key] !== undefined || (row && c in row)).map(([c]) => c),
+	...(percentColumn(input, row) ? ["percent_complete"] : []),
 ];
 const STEP_COLUMNS = ["title", "detail", "status", "who", "blocked_on", "due_on", "effort_minutes", "indoor"];
 const STEP_FOLLOW_COLUMNS = [

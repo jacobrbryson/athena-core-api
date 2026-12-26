@@ -77,3 +77,21 @@ test('the date is the local day the workout started, not the UTC one', async () 
   pool.query.mockResolvedValueOnce([[{ sport_name: 'weightlifting', started_at: new Date('2026-10-13T02:30:00Z'), ended_at: new Date('2026-10-13T03:00:00Z'), timezone_offset: '-04:00' }]]);
   expect((await history.list(7))[0].date).toBe('2026-10-12');
 });
+
+test('cardio counts zones 2-3 once and 4-5 twice, never easy minutes or lifting', () => {
+  const zones = { zone_zero: 5, zone_one: 10, zone_two: 8, zone_three: 10, zone_four: 9, zone_five: 3 };
+  expect(history.cardioMinutes({ sport: 'running', minutes: 45, minutes_in_zone: zones })).toBe(42);
+  expect(history.cardioMinutes({ sport: 'coaching', minutes: 45, minutes_in_zone: zones })).toBe(42);
+  expect(history.cardioMinutes({ sport: 'weightlifting_msk', minutes: 45, minutes_in_zone: zones })).toBe(0);
+  expect(history.cardioMinutes({ sport: 'walking', minutes: 30, minutes_in_zone: { zone_zero: 10, zone_one: 20 } })).toBe(0);
+  // No zones: only a sport that is cardio by nature.
+  expect(history.cardioMinutes({ sport: 'mountain-biking', minutes: 30, minutes_in_zone: null })).toBe(30);
+  expect(history.cardioMinutes({ sport: 'activity', minutes: 30, minutes_in_zone: null })).toBe(0);
+});
+
+test('a week of cardio goes by the local day a workout started', async () => {
+  const row = (started_at, min) => ({ external_id: 'x', sport_name: 'running', started_at, ended_at: started_at, timezone_offset: '-05:00', zone_durations: { zone_two_milli: min * 60000 } });
+  // 02:00 UTC on Monday the 21st is still Sunday the 20th at -05:00.
+  pool.query.mockResolvedValue([[row('2026-12-23T12:00:00Z', 20), row('2026-12-21T12:00:00Z', 30), row('2026-12-21T02:00:00Z', 50)]]);
+  expect(await history.cardioBetween(7, '2026-12-21', '2026-12-27')).toBe(50);
+});

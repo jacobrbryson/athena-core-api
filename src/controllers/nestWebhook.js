@@ -70,6 +70,9 @@ async function receive(req, res, { verifier } = {}) {
     return res.status(204).end();
   }
 
+  // Only while the house is Locked Up or higher: what the thermostats said before this.
+  const stance = require('../services/securityStance');
+  const before = await stance.beforeNestEvent();
   let outcome;
   try {
     outcome = await nest.recordEvent(event);
@@ -87,6 +90,7 @@ async function receive(req, res, { verifier } = {}) {
   if (outcome.wentOffline.length || outcome.wentOnline?.length) {
     await require('../services/outage').noteNestEvent({ wentOffline: outcome.wentOffline, wentOnline: outcome.wentOnline || [] });
   }
+  if (outcome.applied) await stance.afterNestEvent(before, { eventId: req.body?.message?.messageId || null });
   const evaluate = new Set(outcome.wentOffline);
   for (const profileId of outcome.resync) {
     try {
