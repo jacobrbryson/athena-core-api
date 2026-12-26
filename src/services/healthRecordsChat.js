@@ -8,6 +8,7 @@
  * mean two things is refused with the choices so she asks. Adult-only.
  */
 const bloodPressure = require("./bloodPressure");
+const pressureWeek = require("./pressureWeek");
 const labResults = require("./labResults");
 const labMarkers = require("./labMarkers");
 const foodLog = require("./foodLog");
@@ -119,6 +120,33 @@ async function applyPressureRemoval(profileId, p) {
 	return { ref: p.uuid, detail: null };
 }
 
+/** "Remind me to check my blood pressure for a week": their two times, said back on the card. */
+async function resolveWeek(profileId, raw = {}, now = new Date()) {
+	await adultOnly(profileId);
+	const said = { morning: String(raw.bp_morning ?? "").trim(), evening: String(raw.bp_evening ?? "").trim() };
+	checked(() => pressureWeek.times(said));
+	const running = await pressureWeek.current(profileId, { now });
+	return { ...said, changing: !!running && !running.finished };
+}
+const summarizeWeek = (p) => {
+	const at = `${pressureWeek.clock12(p.morning)} and ${pressureWeek.clock12(p.evening)}`;
+	return p.changing ? `Change your blood pressure week's reminders to ${at}` : `Start a week of measuring your blood pressure, with a reminder at ${at} each day for 7 days`;
+};
+async function applyWeek(profileId, p) {
+	const week = await pressureWeek.start(profileId, { morning: p.morning, evening: p.evening });
+	return { ref: week?.uuid ?? null, detail: week ? `It runs ${week.starts_on} to ${week.ends_on}.` : null };
+}
+async function resolveWeekEnd(profileId, _raw = {}, now = new Date()) {
+	await adultOnly(profileId);
+	if (!(await pressureWeek.current(profileId, { now }))) throw invalid("They aren't on a blood pressure week");
+	return { end: true };
+}
+const summarizeWeekEnd = () => "End your blood pressure week and its reminders. The readings stay in your log";
+async function applyWeekEnd(profileId) {
+	if (!(await pressureWeek.end(profileId))) throw gone("blood pressure week");
+	return { ref: null, detail: null };
+}
+
 // --- Lab results -----------------------------------------------------------------
 
 const cautionOf = (problems) => problems.filter((x) => !x.must).map((x) => x.reason).join(" ") || null;
@@ -198,5 +226,6 @@ async function applyLabRemoval(profileId, p) {
 module.exports = {
 	resolvePressure, summarizePressure, applyPressure, resolvePressureEdit, summarizePressureEdit, applyPressureEdit,
 	resolvePressureRemoval, summarizePressureRemoval, applyPressureRemoval,
+	resolveWeek, summarizeWeek, applyWeek, resolveWeekEnd, summarizeWeekEnd, applyWeekEnd,
 	resolveLab, summarizeLab, applyLab, resolveLabEdit, summarizeLabEdit, applyLabEdit, resolveLabRemoval, summarizeLabRemoval, applyLabRemoval,
 };

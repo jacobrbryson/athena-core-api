@@ -53,6 +53,8 @@ const MINUTES = {
   log_blood_pressure: 0.25, // open Health and type the numbers
   update_blood_pressure: 0.1, // find the reading and fix it
   remove_blood_pressure: 0,
+  start_blood_pressure_week: 0.5, // open Health and pick the two times
+  end_blood_pressure_week: 0,
   add_lab_result: 0.5, // open Labs, pick the test, type it in
   update_lab_result: 0.25, // open the report and fix one row
   remove_lab_result: 0,

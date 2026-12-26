@@ -176,13 +176,17 @@ const says = (s) => `${s.systolic}/${s.diastolic}${s.pulse ? `, pulse ${s.pulse}
 async function buildContext(profileId, { message, audience, force = false, today } = {}) {
 	if (!profileId || audience !== "adult" || !(force || matches(message))) return null;
 	const day = today || (await require("./foodLog").dayOf(profileId, null).then((d) => d.today).catch(() => undefined));
-	const { sittings, week, today: on } = await list(profileId, { today: day });
-	if (!sittings.length) return null;
+	const [{ sittings, week, today: on }, plan] = await Promise.all([
+		list(profileId, { today: day }),
+		require("./pressureWeek").says(profileId).catch(() => null),
+	]);
+	if (!sittings.length) return plan;
 	const urgent = sittings[0].taken_on === on ? warningFor(sittings[0].readings) : null;
 	return [
 		"Their own blood pressure log, only what they logged. It is private to them: nobody else in the family can see it, so don't bring it up in front of others. Report it; never diagnose, never suggest starting, stopping or changing a medicine, and never put a category on a single reading.",
 		week.category ? `7-day average: ${week.systolic}/${week.diastolic}, ${CATEGORY_WORDS[week.category]} (${week.sittings} sittings on ${week.days} days).` : `No 7-day average yet: it needs ${week.needed} different days and has ${week.days}.`,
 		...sittings.slice(0, 8).map((s) => `- ${s.taken_on}${s.taken_time ? ` ${s.taken_time}` : ""}: ${says(s)}${s.readings.length > 1 ? ` (average of ${s.readings.length} readings)` : ""}${s.notes ? ` ("${s.notes}")` : ""}`),
+		...(plan ? [plan] : []),
 		...(urgent ? [`Their latest reading today is very high. Tell them exactly this: ${urgent}`] : []),
 	].join("\n");
 }

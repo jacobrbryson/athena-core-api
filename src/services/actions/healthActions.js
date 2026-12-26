@@ -211,6 +211,30 @@ module.exports = [
 	},
 	{
 		...base,
+		id: "start_blood_pressure_week",
+		label: "Measure blood pressure for a week",
+		describe:
+			'Start their 7-day "Measure for a week" plan, with a phone reminder every morning and evening, or change its times while it runs. Ask for the two times if they didn\'t say them.',
+		params: {
+			bp_morning: "Required. The morning reminder, 24-hour HH:MM.",
+			bp_evening: "Required. The evening reminder, 24-hour HH:MM, at least 4 hours later.",
+		},
+		normalize: async (raw = {}, ctx = {}) => records().resolveWeek(ctx.profileId, raw),
+		summarize: (p) => records().summarizeWeek(p),
+		execute: (profileId, p) => records().applyWeek(profileId, p),
+	},
+	{
+		...base,
+		id: "end_blood_pressure_week",
+		label: "End the blood pressure week",
+		describe: 'Stop their "Measure for a week" plan and its reminders early. Readings already logged stay.',
+		params: {},
+		normalize: async (raw = {}, ctx = {}) => records().resolveWeekEnd(ctx.profileId, raw),
+		summarize: () => records().summarizeWeekEnd(),
+		execute: (profileId) => records().applyWeekEnd(profileId),
+	},
+	{
+		...base,
 		id: "add_lab_result",
 		label: "Add a lab result",
 		describe: 'Save ONE lab result of the person\'s OWN that they tell you: "my ApoB was 82 on Tuesday". Only numbers they said; never diagnose.',

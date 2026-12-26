@@ -27,7 +27,9 @@ never in the family's shared health watch.
    longevity ranges.
 4. **One blood pressure reading never gets a category.** Only an average does.
    The exception is the very-high warning below.
-5. **No new notifications.** Initiative is protected and this doesn't touch it.
+5. **Only reminders they set up.** The one notification is "Measure for a week"
+   (below), at the times the person picks. Initiative is protected and this
+   doesn't touch it.
 
 ## Blood pressure
 
@@ -42,6 +44,23 @@ Accepted: systolic 60–260, diastolic 30–160, systolic above diastolic, pulse
 25–240. Anything else is refused with the reason, never clamped.
 
 By voice: "log my blood pressure, 118 over 76, pulse 58."
+
+### Measure for a week
+
+Owner, 2026-12-25. Seven days, morning and evening, two readings each time.
+`services/pressureWeek.js`, `blood_pressure_week` (0142), `BpWeek.tsx`.
+
+- The table holds only the plan. A session is done when a sitting is logged in
+  its half of the day, split midway between the two times, so readings from the
+  guide, the form and chat all count.
+- It starts today while there's still a morning to measure, otherwise tomorrow,
+  and ends on the seventh evening whatever was missed.
+- One notification per session, to that person only, none if it's already
+  measured. Each books its own wake-up through `reminderWakeups`.
+- The guide saves the first reading at once and adds the second to the same
+  sitting, so the very-high words appear right after the first.
+- A push carries a `url`; since this build the phone opens it
+  (`OpenPageActivity`), which health watch checks use too.
 
 ### Averages and categories
 

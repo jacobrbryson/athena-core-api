@@ -28,6 +28,7 @@ const pool = require("../helpers/db");
 const watch = require("../services/pulsepoint/watch");
 const timeReminders = require("../services/timeReminders");
 const healthChecks = require("../services/familyHealthSchedules");
+const pressureWeek = require("../services/pressureWeek");
 const placeReminders = require("../services/placeReminders");
 const weatherAlerts = require("../services/weatherAlerts");
 
@@ -65,13 +66,14 @@ async function reminderBackstop() {
 	if (args.dryRun || args.status) return;
 	try {
 		const now = new Date();
-		const [times, expired, checks] = await Promise.all([
+		const [times, expired, checks, pressure] = await Promise.all([
 			timeReminders.fireDue({ now }),
 			placeReminders.expireDue({ now }),
 			healthChecks.fireDue({ now }),
+			pressureWeek.fireDue({ now }),
 		]);
-		if (times.fired || times.retried || expired.asked || checks.fired || checks.retried) {
-			log(`reminders backstop: sent ${times.fired}, retrying ${times.retried}, asked about ${expired.asked} expired, health checks ${checks.fired} sent / ${checks.retried} retrying`);
+		if (times.fired || times.retried || expired.asked || checks.fired || checks.retried || pressure.fired || pressure.retried) {
+			log(`reminders backstop: sent ${times.fired}, retrying ${times.retried}, asked about ${expired.asked} expired, health checks ${checks.fired} sent / ${checks.retried} retrying, blood pressure ${pressure.fired} sent / ${pressure.retried} retrying`);
 		}
 	} catch (error) {
 		log("reminders backstop failed:", error.message);

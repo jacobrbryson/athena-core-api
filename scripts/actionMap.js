@@ -83,6 +83,7 @@ const RULES = [
 	[/^\/dashboard\/health\/symptoms$/, "Symptoms", ["log_symptom"]],
 	[/^\/dashboard\/health\/symptoms\/:uuid$/, "Symptoms", ["update_symptom", "remove_symptom"]],
 	[/^\/dashboard\/health\/blood-pressure$/, "Blood pressure", ["log_blood_pressure"]],
+	[/^\/dashboard\/health\/blood-pressure\/week$/, "Blood pressure", ["start_blood_pressure_week", "end_blood_pressure_week"]],
 	[/^\/dashboard\/health\/blood-pressure\/:uuid$/, "Blood pressure", ["update_blood_pressure", "remove_blood_pressure"]],
 	[/^\/dashboard\/health\/labs\/scan$/, "Labs", PERSON],
 	[/^\/dashboard\/health\/labs$/, "Labs", ["add_lab_result"]],

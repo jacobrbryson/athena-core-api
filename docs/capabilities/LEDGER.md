@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-25 — Measure for a week: a guided 7 days of blood pressure, morning and evening, with a phone reminder at the two times you pick, a rest timer, and an average with a page for your doctor at the end. Tapping a reminder opens its own page, for health checks too, with the newest phone app. Needs migration 0142 before deploy — `blood-pressure.md` (status: live)
+
 - 2026-12-25 — Blood pressure: log a sitting by hand or by asking, with the 7-day average, trends and fixed words when a reading is very high. Labs: photograph or type in a blood test, check every number before it's saved, and follow each test against the range that lab printed. Both private, each chat change asks first. Needs migration 0141 before deploy — `blood-pressure.md` (status: live), `labs.md` (status: partial)
 
 - 2026-12-18 — Kids no longer log food: every nutrition route refuses a kid's sign-in, and the kid Food tab is now just the Great Taste Quest (progress, a way in, five-star foods and try list). Parents still keep a child's log and can ask Athena to log for a child — `kids-food-log.md`, `kid-base.md`, `taste-quest.md` (status: partial)

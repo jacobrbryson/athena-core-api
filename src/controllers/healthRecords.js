@@ -1,5 +1,6 @@
 const { requireAdultActor } = require("../helpers/actor");
 const bloodPressure = require("../services/bloodPressure");
+const pressureWeek = require("../services/pressureWeek");
 const labResults = require("../services/labResults");
 const labScan = require("../services/labScan");
 
@@ -22,11 +23,24 @@ const handler = (what, fn) => async (req, res) => {
 };
 const found = (res, value) => (value ? res.json(value === true ? { ok: true } : value) : res.status(404).json({ success: false, message: "Not found." }));
 
+/** `reminders`: whether a push can reach them, so the app can say when it can't. */
+async function weekFor(profileId) {
+	const [week, reminders] = await Promise.all([pressureWeek.current(profileId), pressureWeek.reachable(profileId)]);
+	return { week, reminders };
+}
+
 module.exports = {
 	pressures: handler("load your blood pressure", async (id, req, res) => res.json(await bloodPressure.list(id, { today: req.query.today, days: req.query.days }))),
 	addPressure: handler("log that", async (id, req, res) => res.status(201).json(await bloodPressure.add(id, req.body || {}))),
 	updatePressure: handler("save that", async (id, req, res) => found(res, await bloodPressure.update(id, req.params.uuid, req.body || {}))),
 	removePressure: handler("remove that", async (id, req, res) => found(res, await bloodPressure.remove(id, req.params.uuid))),
+	pressureWeek: handler("load your week", async (id, req, res) => res.json(await weekFor(id))),
+	startPressureWeek: handler("start your week", async (id, req, res) => {
+		const { morning, evening, time_zone } = req.body || {};
+		await pressureWeek.start(id, { morning, evening, time_zone });
+		res.json(await weekFor(id));
+	}),
+	endPressureWeek: handler("end your week", async (id, req, res) => found(res, await pressureWeek.end(id))),
 	labs: handler("load your labs", async (id, req, res) => res.json(await labResults.list(id))),
 	scanLabs: handler("read that photo", async (id, req, res) => res.json(await labScan.scan(id, req.body || {}))),
 	addLabs: handler("save those results", async (id, req, res) => res.status(201).json(await labResults.add(id, req.body || {}))),

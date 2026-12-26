@@ -240,6 +240,10 @@ router.delete('/dashboard/health/symptoms/:uuid', requireAuth, symptomLog.remove
 const healthRecords = require('../controllers/healthRecords');
 router.get('/dashboard/health/blood-pressure', requireAuth, healthRecords.pressures);
 router.post('/dashboard/health/blood-pressure', requireAuth, express.json({ limit: '4kb' }), healthRecords.addPressure);
+// "Measure for a week" (migration 0142); before /:uuid, which would swallow it.
+router.get('/dashboard/health/blood-pressure/week', requireAuth, healthRecords.pressureWeek);
+router.post('/dashboard/health/blood-pressure/week', requireAuth, express.json({ limit: '1kb' }), healthRecords.startPressureWeek);
+router.delete('/dashboard/health/blood-pressure/week', requireAuth, healthRecords.endPressureWeek);
 router.patch('/dashboard/health/blood-pressure/:uuid', requireAuth, express.json({ limit: '4kb' }), healthRecords.updatePressure);
 router.delete('/dashboard/health/blood-pressure/:uuid', requireAuth, healthRecords.removePressure);
 router.get('/dashboard/health/labs', requireAuth, healthRecords.labs);
