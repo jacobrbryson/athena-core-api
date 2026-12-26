@@ -253,6 +253,13 @@ router.put('/dashboard/health/labs/:uuid', requireAuth, express.json({ limit: '6
 router.post('/dashboard/health/labs/:uuid/restore', requireAuth, healthRecords.restoreLabs);
 router.delete('/dashboard/health/labs/:uuid', requireAuth, healthRecords.removeLabs);
 
+// The prevention checklist (migration 0144): vaccines and screenings, private to the person.
+const prevention = require('../controllers/prevention');
+router.get('/dashboard/health/prevention', requireAuth, prevention.list);
+router.put('/dashboard/health/prevention/setup', requireAuth, express.json({ limit: '1kb' }), prevention.setup);
+router.put('/dashboard/health/prevention/items/:item', requireAuth, express.json({ limit: '1kb' }), prevention.save);
+router.delete('/dashboard/health/prevention/items/:item', requireAuth, prevention.clear);
+
 // Family card: children's birthdays from the family profiles, and the Google
 // Contact (if any) linked to each remembered family member. Contact search is
 // the community one — same address book, same endpoint.

@@ -1,13 +1,14 @@
 jest.mock('../helpers/db', () => ({ query: jest.fn(), getConnection: jest.fn() }));
 jest.mock('./workoutHistory', () => ({ list: jest.fn() }));
+jest.mock('./nutrientFill', () => ({ ...jest.requireActual('./nutrientFill'), quickly: jest.fn(async () => {}) }));
 jest.mock('./research/fuel', () => ({ promptLine: jest.fn(async () => null) }));
 const db = require('../helpers/db');
 const workoutHistory = require('./workoutHistory');
 const healthPlan = require('./healthPlan');
 
 beforeEach(() => jest.clearAllMocks());
-/** Fiber, sugar, saturated fat, sodium, potassium, caffeine, alcohol and the micros, all unknown. */
-const NO_NUTRIENTS = Array(8).fill(null);
+/** Fiber, sugar, saturated fat, sodium, potassium, caffeine, alcohol, the micros and which are estimates, all unknown. */
+const NO_NUTRIENTS = Array(9).fill(null);
 
 test('weeks run Monday to Sunday', () => {
   const { weekdayOf, mondayOf } = healthPlan._test;
@@ -251,7 +252,7 @@ describe('nutrients', () => {
     const writes = database(sql => (/FROM nutrition_entry WHERE uuid/.test(sql) ? [stored] : []));
     // The phone app before this feature sends only these.
     await healthPlan.updateEntry(42, 'mine', { label: 'Soup', calories: 200, protein_g: 8, carbs_g: 20, fat_g: 6, water_oz: null, serving: null });
-    expect(writes[0].params).toEqual(['Soup', 200, 8, 20, 6, null, 4, null, null, 890, null, null, null, '{"iron_mg":2}', 1, null, 5]);
+    expect(writes[0].params).toEqual(['Soup', 200, 8, 20, 6, null, 4, null, null, 890, null, null, null, '{"iron_mg":2}', null, 1, null, 5]);
     await healthPlan.updateEntry(42, 'mine', { label: 'Soup', calories: 200, sodium_mg: 600, fiber_g: null });
     expect(writes[1].params.slice(6, 10)).toEqual([null, null, null, 600]);
   });
@@ -347,4 +348,52 @@ test('repeating an entry logs one serving of it times the portions asked, only f
     .mockResolvedValueOnce([{}]);
   const entry = await healthPlan.repeatEntry(42, 'mine', { eaten_on: '2026-12-17', portions: 1 });
   expect(entry).toMatchObject({ label: 'Pancakes', calories: 300, protein_g: 6, portions: 1, source: 'manual', eaten_on: '2026-12-17' });
+});
+
+describe('estimates', () => {
+  const { quickly } = require('./nutrientFill');
+  const row = { id: 5, label: 'Chili', calories: 400, portions: 2, fiber_g: 12, sat_fat_g: 6, estimated: 'fiber_g,sat_fat_g' };
+  /** The food the edit wrote, by the UPDATE's own column order. */
+  const edited = async (body, was = row) => {
+    db.query.mockReset().mockImplementation(async (sql) => (/^SELECT id, label/.test(sql) ? [[was]] : /^SELECT/.test(sql) ? [[]] : [{ affectedRows: 1 }]));
+    await healthPlan.updateEntry(42, 'mine', body);
+    const [, p] = db.query.mock.calls.find(([sql]) => /^UPDATE nutrition_entry/.test(sql));
+    return { fiber_g: p[6], sat_fat_g: p[8], estimated: p[14] };
+  };
+
+  test('a number the person corrects is theirs; the other stays an estimate', async () => {
+    expect(await edited({ label: 'Chili', calories: 400, portions: 2, fiber_g: 16, sat_fat_g: 6 })).toEqual({ fiber_g: 16, sat_fat_g: 6, estimated: 'sat_fat_g' });
+  });
+
+  test('the edit form’s rounding is not a correction, and more servings take the estimate along', async () => {
+    expect(await edited({ label: 'Chili', calories: 600, portions: 3, fiber_g: 18, sat_fat_g: 9.1 })).toEqual({ fiber_g: 18, sat_fat_g: 9.1, estimated: 'fiber_g,sat_fat_g' });
+  });
+
+  test('new calories or a new name drop the old estimates and ask for fresh ones', async () => {
+    const none = { fiber_g: null, sat_fat_g: null, estimated: null };
+    expect(await edited({ label: 'Chili', calories: 700, portions: 2, fiber_g: 12, sat_fat_g: 6 })).toEqual(none);
+    quickly.mockClear();
+    expect(await edited({ label: 'Beef stew', calories: 400, portions: 2, fiber_g: 12, sat_fat_g: 6 })).toEqual(none);
+    expect(quickly).toHaveBeenCalledWith(42);
+    // A label's number stays through both.
+    expect(await edited({ label: 'Beef stew', calories: 700, portions: 2 }, { ...row, estimated: null })).toEqual({ fiber_g: 12, sat_fat_g: 6, estimated: null });
+  });
+
+  test('only a food without fiber or saturated fat waits for an estimate; water never does', async () => {
+    db.query.mockReset().mockResolvedValue([[]]);
+    quickly.mockClear();
+    await healthPlan.addEntry(42, { water_oz: 16 });
+    await healthPlan.addEntry(42, { label: 'Bar', calories: 200, fiber_g: 5, sat_fat_g: 2, source: 'barcode' });
+    expect(quickly).not.toHaveBeenCalled();
+    await healthPlan.addEntry(42, { label: 'Toast', calories: 90 });
+    expect(quickly).toHaveBeenCalledTimes(1);
+  });
+
+  test('a day’s sum says how many of its foods are estimates', () => {
+    const nutrients = require('./nutrients');
+    const foods = [{ calories: 1, fiber_g: 5, estimated: ['fiber_g'] }, { calories: 1, fiber_g: 3, estimated: null }, { calories: 1, fiber_g: null }];
+    expect(nutrients.sums(foods, () => true)).toEqual({ fiber_g: { total: 8, known: 2, foods: 3, estimated: 1 } });
+    // A mark without a number, or for a field that isn't one, is dropped.
+    expect(nutrients.fromBody({ fiber_g: 4, estimated: ['fiber_g', 'sat_fat_g', 'calories'] }).estimated).toEqual(['fiber_g']);
+  });
 });

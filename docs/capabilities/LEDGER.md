@@ -1,5 +1,8 @@
 # Capability ledger
 
+- 2026-12-26 — Prevention checklist: the vaccines and screenings that fit your age, what you've had and what's due, private to you, with saved blood pressure and labs counted by themselves; tell Athena when you have one — `prevention.md` (status: partial)
+- 2026-12-26 — Fiber and saturated fat for every food: estimated when no label gave them and marked as estimates, shown with sodium against daily targets, with a suggested saturated fat limit and insights — `training-and-nutrition.md` (status: partial)
+
 - 2026-12-25 — Measure for a week: a guided 7 days of blood pressure, morning and evening, with a phone reminder at the two times you pick, a rest timer, and an average with a page for your doctor at the end. Tapping a reminder opens its own page, for health checks too, with the newest phone app. Needs migration 0142 before deploy — `blood-pressure.md` (status: live)
 
 - 2026-12-25 — Blood pressure: log a sitting by hand or by asking, with the 7-day average, trends and fixed words when a reading is very high. Labs: photograph or type in a blood test, check every number before it's saved, and follow each test against the range that lab printed. Both private, each chat change asks first. Needs migration 0141 before deploy — `blood-pressure.md` (status: live), `labs.md` (status: partial)

@@ -88,6 +88,8 @@ const RULES = [
 	[/^\/dashboard\/health\/labs\/scan$/, "Labs", PERSON],
 	[/^\/dashboard\/health\/labs$/, "Labs", ["add_lab_result"]],
 	[/^\/dashboard\/health\/labs\/:uuid(?:\/restore)?$/, "Labs", ["update_lab_result", "remove_lab_result"]],
+	[/^\/dashboard\/health\/prevention\/setup$/, "Prevention", PERSON],
+	[/^\/dashboard\/health\/prevention\/items\/:item$/, "Prevention", ["update_prevention_item"]],
 	[/^\/dashboard\/health\/nutrition\/describe/, "Nutrition", ["log_food"]],
 	[/^\/dashboard\/health\/nutrition\/scan/, "Nutrition", INTERNAL],
 	[/^\/dashboard\/health\/(nutrition|favorites|targets)/, "Nutrition", GAP],

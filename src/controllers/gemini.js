@@ -10,6 +10,7 @@ const heartRate = require("../services/heartRate");
 const healthPlan = require("../services/healthPlan");
 const symptomLog = require("../services/symptomLog");
 const bloodPressure = require("../services/bloodPressure");
+const prevention = require("../services/prevention");
 const labResults = require("../services/labResults");
 const tradingContext = require("../services/trading/context");
 const toolIntent = require("../services/toolIntent");
@@ -450,8 +451,8 @@ async function processAiResponse(session, message, clients, ctx = {}) {
                   return null;
                 }))
             : null,
-          // Their own blood pressure and labs: the same rule as symptoms.
-          ...[["bloodPressure", bloodPressure], ["labs", labResults]].map(([name, log]) =>
+          // Their own blood pressure, labs and prevention checklist: the same rule as symptoms.
+          ...[["bloodPressure", bloodPressure], ["labs", labResults], ["prevention", prevention]].map(([name, log]) =>
             log.matches(message)
               ? perfTrace.timed(`ground.${name}`, log
                   .buildContext(groundingProfileId, {

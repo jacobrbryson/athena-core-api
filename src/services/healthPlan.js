@@ -401,6 +401,26 @@ async function withKnownNutrients(profileId, food, portions = 1) {
 }
 
 /**
+ * The person's foods still missing fiber or saturated fat get an estimate,
+ * marked as one (nutrientFill.js), if `food` is one of them. Waits a few
+ * seconds for it; a slow or failed estimate never stops the write, and the
+ * next such food picks up what was missed.
+ */
+async function fillMissing(profileId, food) {
+	const fill = require("./nutrientFill");
+	if (fill.missing(food)) await fill.quickly(profileId);
+}
+
+/** An edit's food: a new name or new calories make the old estimates wrong, so they're estimated afresh. */
+function reestimated(was, kept, food, portions) {
+	const estimated = nutrients.stillEstimated(kept, food, portions);
+	const calories = num(was.calories);
+	const changed = !sameFood(was.label, food.label) || (calories !== null && food.calories !== null && Math.abs(calories / (num(was.portions) || 1) - food.calories / portions) > 1);
+	if (!estimated || !changed) return { ...food, estimated };
+	return { ...food, ...Object.fromEntries(estimated.map((f) => [f, null])), estimated: null };
+}
+
+/**
  * Star a food, as one serving: numbers sent for several (`portions`) are
  * divided first. Saved by label, so starring it again updates the numbers.
  */
@@ -412,15 +432,17 @@ async function saveFavorite(profileId, body = {}) {
 		 water_oz = VALUES(water_oz), ${nutrients.COLUMNS.map((c) => `${c} = VALUES(${c})`).join(", ")}, serving = VALUES(serving), barcode = VALUES(barcode)`,
 		[uuidv4(), profileId, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), food.serving, food.barcode],
 	);
+	await fillMissing(profileId, food);
 	return (await favorites(profileId)).find((f) => sameFood(f.label, food.label)) || null;
 }
 
 /** Edit a starred food. False when it isn't theirs; its barcode stays with it. */
 async function updateFavorite(profileId, uuid, body = {}) {
-	const [rows] = await pool.query(`SELECT id, barcode, ${nutrients.SQL} FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
+	const [rows] = await pool.query(`SELECT id, label, calories, barcode, ${nutrients.SQL} FROM nutrition_favorite WHERE uuid = ? AND profile_id = ?`, [String(uuid || ""), profileId]);
 	if (!rows.length) return false;
 	// Nutrients the edit doesn't mention stay as they were.
-	const food = foodOf({ ...nutrients.fromRow(rows[0]), ...body, barcode: rows[0].barcode });
+	const kept = nutrients.fromRow(rows[0]);
+	const food = reestimated(rows[0], kept, foodOf({ ...kept, ...body, barcode: rows[0].barcode }), 1);
 	try {
 		await pool.query(
 			`UPDATE nutrition_favorite SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, ${SET_NUTRIENTS}, serving = ? WHERE id = ? AND profile_id = ?`,
@@ -430,6 +452,7 @@ async function updateFavorite(profileId, uuid, body = {}) {
 		if (err.code === "ER_DUP_ENTRY") throw badRequest("You already have a favorite with that name.");
 		throw err;
 	}
+	await fillMissing(profileId, food);
 	return true;
 }
 
@@ -621,6 +644,7 @@ async function addEntry(profileId, body = {}) {
 		[uuid, profileId, eatenOn, food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), portions, source, food.serving, food.barcode],
 	);
 	if (body.favorite === true) await saveFavorite(profileId, { ...food, portions });
+	else await fillMissing(profileId, food);
 	return { uuid, eaten_on: eatenOn, source, portions, ...food };
 }
 
@@ -630,13 +654,13 @@ async function addEntry(profileId, body = {}) {
  * False when it isn't theirs.
  */
 async function updateEntry(profileId, uuid, body = {}) {
-	const [rows] = await pool.query(`SELECT id, label, barcode, portions, ${nutrients.SQL} FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`, [String(uuid || ""), profileId]);
+	const [rows] = await pool.query(`SELECT id, label, calories, barcode, portions, ${nutrients.SQL} FROM nutrition_entry WHERE uuid = ? AND profile_id = ? AND deleted_at IS NULL`, [String(uuid || ""), profileId]);
 	if (!rows.length) return false;
 	// Nutrients the edit doesn't mention stay as they were.
 	// Changing only the servings takes them along.
 	const portions = portionsOf({ portions: body.portions ?? rows[0].portions });
 	const kept = nutrients.scaled(nutrients.fromRow(rows[0]), portions / (num(rows[0].portions) || 1));
-	const food = foodOf({ ...kept, ...body, barcode: rows[0].barcode });
+	const food = reestimated(rows[0], kept, foodOf({ ...kept, ...body, barcode: rows[0].barcode }), portions);
 	await pool.query(
 		`UPDATE nutrition_entry SET label = ?, calories = ?, protein_g = ?, carbs_g = ?, fat_g = ?, water_oz = ?, ${SET_NUTRIENTS}, portions = ?, serving = ? WHERE id = ?`,
 		[food.label, food.calories, food.protein_g, food.carbs_g, food.fat_g, food.water_oz, ...nutrients.params(food), portions, food.serving, rows[0].id],
@@ -650,6 +674,7 @@ async function updateEntry(profileId, uuid, body = {}) {
 			[one.label, one.calories, one.protein_g, one.carbs_g, one.fat_g, one.water_oz, ...nutrients.params(one), one.serving, fav.uuid, profileId],
 		);
 	}
+	await fillMissing(profileId, food);
 	return true;
 }
 
@@ -711,7 +736,7 @@ async function buildContext(profileId, { message, audience, force = false, today
 		const more = Object.entries(food?.nutrients || {}).map(([key, n]) => {
 			const unit = key.split("_").at(-1);
 			const name = key.slice(0, -unit.length - 1).replace(/_/g, " ").replace("sat fat", "saturated fat");
-			return `${name} ${n.total}${tgt?.[key] ? ` / ${tgt[key]}` : ""} ${unit}${n.known < n.foods ? ` (known for ${n.known} of ${n.foods} foods, so the real total is higher)` : ""}`;
+			return `${name} ${n.total}${tgt?.[key] ? ` / ${tgt[key]}` : ""} ${unit}${n.known < n.foods ? ` (known for ${n.known} of ${n.foods} foods, so the real total is higher)` : ""}${n.estimated ? ` (your own estimate for ${n.estimated} of them)` : ""}`;
 		});
 		if (more.length) lines.push(`Other nutrients today: ${more.join(", ")}. A nutrient not listed is unknown, not zero.`);
 		for (const e of (food?.entries || []).slice(-12)) lines.push(`- ${e.portions !== 1 ? `${e.portions} servings of ` : ""}${e.label}${e.calories != null ? `, ${e.calories} kcal` : ""}${e.protein_g != null ? `, ${e.protein_g} g protein` : ""}${e.water_oz != null ? `, ${e.water_oz} oz water` : ""}`);

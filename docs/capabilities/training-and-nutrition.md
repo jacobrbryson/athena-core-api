@@ -6,7 +6,7 @@ where: Health page → Training Program card (Week N of N) and Nutrition card (T
 status: partial
 surfaces: [companion]
 audiences: [adult]
-triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, sodium, salt, fiber, fibre, sugar intake, caffeine, potassium, vitamins, micronutrients, search food, usda, servings, portions, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
+triggers: [nutrition page, nutrition dashboard, manage favorites, edit favorite, add favorite, nutrition streak, recent foods, training program, program, workout plan, gym, leg day, hypertrophy, what am i doing today, tomorrow's workout, protein, calories, macros, carbs, nutrition, sodium, salt, fiber, fibre, saturated fat, sat fat, sugar intake, caffeine, potassium, vitamins, micronutrients, search food, usda, servings, portions, food log, what i ate, log food, log my breakfast, log my usual, put down, i just ate, i had, barcode, scan food, food photo, tell athena, look up food, restaurant food, big mac, favorite foods, water, hydrate, target weight, target body fat, body fat goal, target lean mass, lean mass goal, body targets, edit targets]
 ---
 
 ## What I can do
@@ -36,9 +36,13 @@ calories"), take a food out, save, edit or remove a favorite, and set or clear
 your daily targets and body goals ("cap my sodium at 2,000"). Numbers for those
 come from you, never from me, and I always ask before making the change.
 
-I also keep sodium and fiber, and where a label or database has them sugar,
-saturated fat, potassium, caffeine, alcohol and common vitamins and minerals.
-You'll see sodium and fiber for the day and averaged over the month. A food
+I also keep fiber, saturated fat and sodium, and where a label or database has
+them sugar, potassium, caffeine, alcohol and common vitamins and minerals.
+You'll see fiber, saturated fat and sodium for the day against your targets, and
+averaged over the month. When a food comes without fiber or saturated fat I
+estimate them from what it is and its calories, carbs and fat, and mark them:
+"≈" on a total, "est." beside the number when you edit the food. Type the real number over one and it's
+yours. Sodium I never estimate this way. A food
 whose amount nobody knows counts as unknown, never as zero, so I say how many
 of the day's foods a total covers.
 
@@ -96,7 +100,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   foods you logged that aren't starred, newest first; + logs one serving, tapping
   the name lets you set the servings first), then three tiles: **Tell Athena** (type what you ate,
   then Log it), **Take a picture** (the food or its
-  barcode) or **Manual entry** (name, serving, how many servings, calories, macros, sodium, fiber, water,
+  barcode) or **Manual entry** (name, serving, how many servings, calories, macros, fiber, saturated fat, sodium, water,
   **More nutrients**, and a "Save to favorites" box; the numbers are for one
   serving, as on a label). "Today" opens the Today's Food sidebar on the
   right (full screen on a phone): the day with arrows, a rings card with
@@ -114,11 +118,14 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   starts a new one; "Logged lately" stars a food), **Meals** (everything logged,
   by day; tap one to open that day), **Targets**, and **Reports** (averages, a
   day-by-day table, what you log most). The time range is under the title.
-- **Sodium and fiber:** under the rings in Today's Food, in Today's Intake and
+- **Fiber, saturated fat and sodium:** under the rings in Today's Food, in Today's Intake and
   **This Month** on the Nutrition page's Overview, and in **Reports** (averages
-  and day by day; a + after a number means some foods that day had no figure).
+  and day by day; a + after a number means some foods that day had no figure, ≈ that some of it
+  is my estimate). Insights speak up about fiber and saturated fat once they have targets.
 - **Targets:** the Nutrition page → **Targets** tab for the daily ones, including
-  a sodium limit and a fiber goal.
+  a fiber goal and limits for saturated fat and sodium. With no saturated fat
+  limit set, it suggests one from your calories: 6%, the American Heart
+  Association's figure for lowering LDL.
 - **Body targets:** the Progress card → **Edit targets** (top right) sets a
   goal and a "starting from" for weight (lb), body fat (%) and lean mass (lb).
   A blank start means today's reading. Each shows now, the goal, a progress
@@ -180,7 +187,10 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
   A plate is my estimate from the photo, not a weighed measurement.
 - A barcode logs exactly one serving as the package defines it; edit the entry
   and change Servings if you ate more, or tell me how many you had.
-- Sodium, fiber and the rest from a photo or a description are estimates, and
+- My fiber and saturated fat estimates are typical values, good for seeing a
+  trend and not for a single meal. If I can't estimate one straight away it stays
+  unknown, and I try again the next time you log a food without them.
+- Sodium and the rest from a photo or a description are estimates, and
   are left unknown when I can't tell. Vitamins and minerals come only from a
   barcode or the USDA, and aren't shown on a screen yet.
 - A USDA search sends the words you type to the USDA, never who you are.
@@ -209,6 +219,7 @@ Open the Health page from the sidebar (or Dashboards in the bottom bar on a phon
 - Food by camera: `src/services/foodScan.js` — barcode read on the phone (`BarcodeDetector`, EAN/UPC) or by the "vision" task from the photo, check digit validated, looked up at `world.openfoodfacts.org/api/v2/product/:code`; otherwise the vision task estimates the plate. Values clamped to the entry bounds; the photo is never stored. `POST /dashboard/health/nutrition/scan` (8 MB body, listed in `server.js`)
 - Tell Athena: `foodScan.describe` — `llm.search` (Google-grounded, frontier, 12 s cap; a failure falls back to an estimate) for the published nutrition, then the "json" task reads one entry's macros out of it; clamped like a scan, `source: "described"` (no migration: `source` is VARCHAR(16)). `POST /dashboard/health/nutrition/describe` (2 KB body, `{ text, eaten_on, today }`). Adults only via `requireAdultActor`.
 - Nutrients, servings and search (2026-12-12): migration `0136_nutrients` (must be applied before deploy: every entry read names the new columns) adds `fiber_g … alcohol_g`, `micros` JSON to `nutrition_entry` and `nutrition_favorite`, `nutrition_entry.portions`, and targets. Field list, units, Open Food Facts and USDA mapping: `src/services/nutrients.js`. NULL is unknown; `nutrients.sums` reports `{ total, known, foods }`. An entry's numbers are for everything eaten and `portions` says how many servings; favorites, recents and search results are always one serving. An edit that omits a nutrient keeps it (older APKs don't send them), and a repeat of the same food inherits them (`withKnownNutrients`). Search: `src/services/foodSearch.js`, `GET /dashboard/health/foods/search?q=`, secret `USDA_FDC_API_KEY` (free, api.data.gov; read at call time), 24 h in-memory cache. Averages need 75% of a day's foods known (`nutrientAverage` in `nutritionMath.ts`).
+- Estimates (2026-12-26): migration `0143_estimated_nutrients` (must be applied before deploy: every entry read names the column) adds `estimated` to `nutrition_entry` and `nutrition_favorite`, a list of the row's estimated fields. `src/services/nutrientFill.js` fills empty `fiber_g`/`sat_fat_g` only: the person's own same food, then arithmetic, then one "json" model call that gets food names and macros and never who ate them; held to the food's carbs and fat; adults' own logs only. Runs after a write that lacks one, for at most 7 s. An edit that changes a number unmarks it (`nutrients.stillEstimated`); a new name or calories re-estimates. Older food: `scripts/fillNutrients.js`. Tests: `src/services/nutrientFill.test.js`.
 - Favorites + corrections (migration `0074_nutrition_favorites`: `nutrition_favorite`, `nutrition_entry.source/serving/barcode`): `GET /dashboard/health/nutrition?date=&today=` (a past day's log), `PATCH /dashboard/health/nutrition/:uuid`, `POST /dashboard/health/favorites`, `DELETE /dashboard/health/favorites/:uuid`, `POST /dashboard/health/favorites/:uuid/log`. The nutrition payload also carries `recent` (`healthPlan.recentFoods`: last 25 distinct labels, case-insensitive, not starred, from the newest 400 entries); logging one is a plain `POST /dashboard/health/nutrition` with source `manual`. An entry is starred when a favorite has its label; correcting a starred entry updates the favorite.
 - Nutrition page (2026-11-30): `../../../companion/src/components/NutritionPage.tsx` (+ `nutrition.css`, scoring in `nutritionMath.ts`, tested by `npm run test:nutrition`), section `Nutrition` in `dashboardRoutes.ts`. One read: `GET /dashboard/health/nutrition/history?today=&days=` (`healthPlan.history`). `PATCH /dashboard/health/favorites/:uuid` (`updateFavorite`); `GET /dashboard/health/favorites/:uuid/image` (`favoriteImage` → `provisions.dishImage`, one `llm.image` per food name ever, kept in `athena_meal_image`). Grocery list: `GroceryList.tsx`, shared with `FamilyProvisions.tsx`. No migration.
 - Logging by talking (owner-authorized 2026-11-28): the `log_food` action in `src/services/actions/registry.js`, all of it in `src/services/foodLog.js` (adult check, name matching, local day from `athena_initiative_pref.timezone`, repeats, the write). The model supplies names only, never numbers; unmatched names go through `foodScan.describe` at execute time.

@@ -271,4 +271,22 @@ module.exports = [
 		summarize: (p) => records().summarizeLabRemoval(p),
 		execute: (profileId, p) => records().applyLabRemoval(profileId, p),
 	},
+	// The prevention checklist (owner's rule, 2026-12-12). Always asks, never standing.
+	{
+		...base,
+		id: "update_prevention_item",
+		label: "Update the prevention checklist",
+		describe:
+			'Record a vaccine or screening the person had on their OWN prevention checklist ("I got my flu shot today", "my last tetanus shot was 2019"), mark one as not for them, or clear what was recorded. Only what they told you; never assume they had one.',
+		params: {
+			prevention_item: `Required. One of ${require("../preventionCatalog").ITEMS.map((i) => i.id).join(", ")}.`,
+			prevention_status: 'Optional. "done" (default), "not_for_me", or "clear" to forget what was recorded.',
+			prevention_day: 'The day they had it: "today", "yesterday" or YYYY-MM-DD; a year alone is YYYY-07-01. Ask if they didn\'t say; omit only for a one-time item when they don\'t know.',
+			prevention_test: "Only for colon (colonoscopy, stool_dna, stool) and cervical (pap, hpv_test): which test it was.",
+		},
+		normalize: async (raw = {}, ctx = {}) => require("../preventionChat").resolve(ctx.profileId, raw),
+		summarize: (p) => require("../preventionChat").summarize(p),
+		sameAs: () => false,
+		execute: (profileId, p) => require("../preventionChat").apply(profileId, p),
+	},
 ];

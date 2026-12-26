@@ -5,6 +5,9 @@
  *
  * Null means unknown, never zero. Sums therefore say how many of the day's
  * foods they cover, so a low number from missing labels can't pass for a low day.
+ *
+ * `estimated` (migration 0143) names the numbers nutrientFill.js estimated, so
+ * an estimate never passes for a label's number. It travels with the food.
  */
 
 /** Column -> most one entry accepts. */
@@ -15,7 +18,7 @@ const MICROS = {
 	vitamin_a_mcg: 30000, vitamin_b6_mg: 500, vitamin_b12_mcg: 10000, vitamin_c_mg: 10000, vitamin_d_mcg: 2500, folate_mcg: 10000,
 };
 const FIELDS = Object.keys(DAILY);
-const COLUMNS = [...FIELDS, "micros"];
+const COLUMNS = [...FIELDS, "micros", "estimated"];
 /** For a SELECT or an INSERT's column list. */
 const SQL = COLUMNS.join(", ");
 
@@ -51,9 +54,16 @@ function microsOf(raw) {
 	return Object.keys(out).length ? out : null;
 }
 
+/** The fields named as estimates that have a number, from a stored "a,b" or a list; null when none. */
+function estimatedOf(raw, food) {
+	const names = Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(",") : [];
+	const out = FIELDS.filter((f) => names.includes(f) && num(food[f]) !== null);
+	return out.length ? out : null;
+}
+
 /** A stored row's nutrients, as the app sees them. */
 function fromRow(row) {
-	return { ...Object.fromEntries(FIELDS.map((f) => [f, num(row[f])])), micros: microsOf(row.micros) };
+	return { ...Object.fromEntries(FIELDS.map((f) => [f, num(row[f])])), micros: microsOf(row.micros), estimated: estimatedOf(row.estimated, row) };
 }
 
 /** A request's nutrients, refused when out of range. Unknown micros are dropped. */
@@ -71,7 +81,16 @@ function fromBody(body) {
 		const value = check(key, given[key], max);
 		if (value !== null) micros[key] = value;
 	}
-	return { ...out, micros: Object.keys(micros).length ? micros : null };
+	return { ...out, micros: Object.keys(micros).length ? micros : null, estimated: estimatedOf(body.estimated, out) };
+}
+
+/**
+ * An edited food against what was kept: a number the person changed is theirs
+ * now, not an estimate. The edit form rounds to one serving and back, so a
+ * hair's difference is no change.
+ */
+function stillEstimated(kept, food, portions = 1) {
+	return estimatedOf((kept.estimated || []).filter((f) => num(food[f]) !== null && Math.abs(food[f] - kept[f]) <= 0.1 + 0.01 * portions), food);
 }
 
 /** A lookup's or a model's numbers: kept in range, and a negative or missing one is unknown. */
@@ -121,18 +140,19 @@ function fromUsda(list) {
 function scaled(food, k) {
 	const times = (v) => (num(v) === null ? null : round(Number(v) * k));
 	const micros = microsOf(food.micros);
-	return { ...Object.fromEntries(FIELDS.map((f) => [f, times(food[f])])), micros: micros && Object.fromEntries(Object.entries(micros).map(([key, v]) => [key, times(v)])) };
+	return { ...Object.fromEntries(FIELDS.map((f) => [f, times(food[f])])), micros: micros && Object.fromEntries(Object.entries(micros).map(([key, v]) => [key, times(v)])), estimated: estimatedOf(food.estimated, food) };
 }
 
 /** Whether anything at all is known. */
 const known = (food) => FIELDS.some((f) => num(food[f]) !== null) || !!microsOf(food.micros);
 
 /** Values in COLUMNS order, for a write. */
-const params = (food) => [...FIELDS.map((f) => food[f] ?? null), food.micros ? JSON.stringify(food.micros) : null];
+const params = (food) => [...FIELDS.map((f) => food[f] ?? null), food.micros ? JSON.stringify(food.micros) : null, food.estimated?.length ? food.estimated.join(",") : null];
 
 /**
  * A day's sums: { sodium_mg: { total, known, foods } }, where `known` of the
- * day's `foods` had a number. A nutrient no food had a number for is absent.
+ * day's `foods` had a number, and `estimated` of those (when any) are estimates.
+ * A nutrient no food had a number for is absent.
  */
 function sums(entries, isFood) {
 	const foods = entries.filter((e) => isFood(e) || known(e));
@@ -143,10 +163,11 @@ function sums(entries, isFood) {
 			out[key] = out[key] || { total: 0, known: 0, foods: foods.length };
 			out[key].total += value;
 			out[key].known += 1;
+			if (e.estimated?.includes(key)) out[key].estimated = (out[key].estimated || 0) + 1;
 		}
 	}
 	for (const s of Object.values(out)) s.total = round(s.total);
 	return out;
 }
 
-module.exports = { DAILY, MICROS, FIELDS, COLUMNS, SQL, fromRow, fromBody, clamped, fromOpenFoodFacts, fromUsda, scaled, known, params, sums };
+module.exports = { DAILY, MICROS, FIELDS, COLUMNS, SQL, fromRow, fromBody, clamped, fromOpenFoodFacts, fromUsda, scaled, known, params, sums, stillEstimated };
