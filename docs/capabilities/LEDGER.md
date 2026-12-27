@@ -1,5 +1,7 @@
 # Capability ledger
 
+- 2026-12-27 — Dashboard views: switch Home between Optimized, Work, Tasks, Fitness, Nutrition, Family and House; each device remembers its own — `companion-dashboard.md` (status: partial)
+- 2026-12-27 — Readiness board: what you'd be short of if the power went out, as one line on the dashboard and a full board in the House view, updated by tapping or by telling me (always asks first). The Ready Keepers mission has the kids count the supplies. No alerts. — `readiness.md`, `kid-base.md` (status: partial)
 - 2026-12-27 — "I need help" in the LOCK DOWN check-in reaches the other adults' phones at once, even in quiet hours; every other stance alert still waits — `security-stance.md` (status: partial)
 - 2026-12-26 — Percent complete on a project: your own figure shows instead of the count of ticked steps, set in Edit project or by telling me; clear it to count steps again — `projects.md` (status: live)
 - 2026-12-26 — Security stances, version 1: set the house to Home, Elevated, Locked Up or LOCK DOWN by asking or on Properties → Security, always with an approval; more alerts, a garage check and automatic short clips while it's raised, and an I'm safe / I need help check-in for the household in LOCK DOWN. No router, so it doesn't cut the internet. Needs migration 0146 before deploy, and the proxy's sign-in change for leaving LOCK DOWN. Not deployed yet — `security-stance.md`, `eufy-security.md` (status: partial)

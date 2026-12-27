@@ -702,4 +702,4 @@ async function canReplay(actor) {
 	return Boolean(game && game.mission.status === "completed");
 }
 
-module.exports = { canReplay, CAP, CLUES, norm, matches, spyFor, guesserFor, photographerFor, playStyle, clueOptions, cluesForPrompt, state, kidSpies, retryGuess, judge, giveClue, requestClue, athenaSpies, guess, reveal, roundPhoto, demoGuess, demoPick, demoCheck, demoClue };
+module.exports = { checkImage, canReplay, CAP, CLUES, norm, matches, spyFor, guesserFor, photographerFor, playStyle, clueOptions, cluesForPrompt, state, kidSpies, retryGuess, judge, giveClue, requestClue, athenaSpies, guess, reveal, roundPhoto, demoGuess, demoPick, demoCheck, demoClue };

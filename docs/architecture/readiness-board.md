@@ -1,8 +1,13 @@
 # Readiness board
 
-**Status: design only, approved by the owner 2026-12-26. Nothing here is built.**
-Approving this design does not authorize the action-layer change it needs; see
-[Before building](#before-building).
+**Status: built 2026-12-27 (migration 0148).** Design approved
+by the owner 2026-12-26. On 2026-12-27 the owner authorized one chat action,
+`update_readiness`, which always asks and can never stand, and added supplies
+the kids can count: drinking water (goal 12 gallons), flashlights (4 that work),
+first aid kits (1), shelf food (24) and warm blankets (4). Goals are per family.
+Counted items are green at the goal, yellow below it, orange at none. The kids'
+counts update the board right away (owner's choice); they never see cash,
+medicine, gas, heat or alarms.
 
 A small board on Home that answers one question: if the power went out tonight,
 what would we be short of?

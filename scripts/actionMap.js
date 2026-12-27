@@ -97,6 +97,8 @@ const RULES = [
 	[/^\/dashboard\/health/, "Training", GAP],
 	[/^\/dashboard\/provisions|^\/provisions/, "Groceries and meals", GAP],
 	[/^\/dashboard\/news/, "News", GAP],
+	[/^\/dashboard\/readiness\/items\/:key\/check$/, "Readiness", ["update_readiness"]],
+	[/^\/dashboard\/readiness/, "Readiness", GAP],
 	[/^\/dashboard\/safety-checkins/, "Home security", PERSON],
 	[/^\/dashboard\/heads-up\/propose/, "Notifications", ["set_heads_up_alerts"]],
 	[/^\/dashboard\/heads-up/, "Notifications", INTERNAL],

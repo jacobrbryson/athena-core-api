@@ -682,6 +682,10 @@ async function processAiResponse(session, message, clients, ctx = {}) {
           safeBlock("heads-up alerts", () =>
             require("../services/headsUp").promptBlock(profileId),
           ),
+          // The readiness board, only on a turn about storms, outages or supplies.
+          safeBlock("readiness board", () =>
+            require("../services/readiness").promptBlock(profileId, message),
+          ),
           // Their collections (services/collections): the lists and trackers
           // she keeps for them, and how to start one. Read-only; changes go
           // through define_collection / add_item / update_item / remove_item.

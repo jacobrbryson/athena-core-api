@@ -53,6 +53,17 @@ router.post('/dashboard/news/check', requireAuth, require('../controllers/dashbo
 // and what is active near them. Delivery is the athena-incidents job.
 router.get('/dashboard/incidents', requireAuth, require('../controllers/nearbyIncidents').nearby);
 router.get('/dashboard/alert', requireAuth, require('../controllers/nearbyIncidents').alert);
+// The readiness board (docs/architecture/readiness-board.md): adults only; the click is the change.
+const readiness = require('../controllers/readiness');
+router.get('/dashboard/readiness', requireAuth, readiness.overview);
+router.post('/dashboard/readiness/items', requireAuth, express.json({ limit: '1kb' }), readiness.addItem);
+router.post('/dashboard/readiness/items/:key/check', requireAuth, express.json({ limit: '2kb' }), readiness.check);
+router.patch('/dashboard/readiness/items/:key', requireAuth, express.json({ limit: '1kb' }), readiness.settings);
+router.delete('/dashboard/readiness/items/:key', requireAuth, readiness.removeItem);
+router.get('/dashboard/readiness/items/:key/photo', requireAuth, readiness.photo);
+router.post('/dashboard/readiness/medicines', requireAuth, express.json({ limit: '1kb' }), readiness.saveMedicine);
+router.put('/dashboard/readiness/medicines/:uuid', requireAuth, express.json({ limit: '1kb' }), readiness.saveMedicine);
+router.delete('/dashboard/readiness/medicines/:uuid', requireAuth, readiness.removeMedicine);
 // Security stance on Home, the household safety check-in, and heads-up alerts.
 router.get('/dashboard/security-stance', requireAuth, require('../controllers/securityStance').home);
 router.post('/dashboard/safety-checkins/:uuid/reply', requireAuth, express.json({ limit: '1kb' }), require('../controllers/securityStance').respond);

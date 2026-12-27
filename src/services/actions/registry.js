@@ -409,6 +409,8 @@ const ACTIONS = [
 	...require('./healthActions'),
 	// Security stance and heads-up alerts (owner-authorized 2026-12-26): never standing.
 	...require('./securityActions'),
+	// The readiness board (owner-authorized 2026-12-27): one answer about one item, never standing.
+	...require('./readinessActions'),
 	{
 		id: "update_grocery_list",
 		label: "Update the grocery list",

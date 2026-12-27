@@ -141,6 +141,10 @@ function validateSafety(plan, actorKinds = {}) {
  * fixed list of foods; its "rounds" are the foods.
  */
 function normalizeGame(raw) {
+	if (raw?.kind === "readiness") {
+		const players = [...new Set((Array.isArray(raw.players) ? raw.players : []).map((k) => String(k)).filter((k) => /^[a-z0-9_-]{1,40}$/.test(k)))].slice(0, 6);
+		return players.length ? { kind: "readiness", players } : null;
+	}
 	if (raw?.kind === "taste") {
 		const players = (Array.isArray(raw.players) ? raw.players : []).map((k) => String(k)).filter((k) => /^[a-z0-9_-]{1,40}$/.test(k)).slice(0, 6);
 		return players.length ? { kind: "taste", rounds: 100, players } : null;

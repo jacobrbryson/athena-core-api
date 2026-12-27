@@ -11,6 +11,15 @@ triggers: [dashboard, briefing, today, home screen, navigation, order, community
 
 ## What I can do
 
+Your dashboard has views you can switch with the buttons at the top:
+**Optimized** (the usual mix), **Work** (calendar, mail and work, as it does in
+working hours), **Tasks** (every open task), **Fitness** (training, recovery and
+blood pressure), **Nutrition** (today's food and the grocery list), **Family**
+(people, the day and the grocery list) and **House** (the property and the
+readiness board). Urgent banners
+show in every view. Each device remembers the last one picked. I can't switch it
+for you from chat; tap the button.
+
 If a dashboard read is interrupted or becomes out of date while loading, I try
 it again automatically. A read that still fails is marked unavailable with a
 Retry option, rather than leaving its cards saying Loading indefinitely.
@@ -391,6 +400,9 @@ caches do not reuse our chat replies or approve anything. Browser copies stay
 in memory and are cleared on sign-in, sign-out, access errors, and updates.
 
 ## Under the hood
+
+- Views: `../../../companion/src/components/homeModes.ts` (list, URL `?mode=`,
+  remembered choice) and `../../../companion/src/components/HomeModeCards.tsx`.
 
 - Encrypted database cache and bounded API memory: `../../src/services/readCache.js`;
   migration `../../db/migrations/0034_read_cache.up.sql`.

@@ -168,6 +168,8 @@ tablets' Silk browser. Base opens by itself. The
 rail on the left switches tabs; on a narrow or upright screen it moves to the
 bottom. Each page has its own address, so it can be bookmarked or reopened:
 Base is the home page, then /missions, /team, /food, /me, and /chat for Athena.
+When the Ready Keepers mission is running, **Your move** has **Start counting** (see `readiness`).
+
 The **Food** tab is the Great Taste Quest (see `taste-quest`). Kids don't log food themselves; a parent keeps their log.
 
 A grown-up sets the countdown on Companion → Guardians → Missions: a mission

@@ -70,6 +70,7 @@ const MINUTES = {
   record_vehicle_notice: 1, // typing the letter's key points into a note
   set_security_stance: 0, // changing a setting
   set_heads_up_alerts: 0, // changing a setting
+  update_readiness: 0, // one tap on the board
   set_guardian_reports: 0, // changing a setting; nothing done by hand that this replaces
   // Per approval, not per item: a batch stores grocery_items, which the count
   // below doesn't read, so ten items count once — an undercount, on purpose.

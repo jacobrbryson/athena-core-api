@@ -380,6 +380,13 @@ const tasteRate = asKid(async (req, res, { actor }) => {
   if (!actor) return res.status(409).json({ success: false, message: "There's no Taste Quest going right now." });
   return res.json({ taste: await taste.rate(actor, req.params.key, req.body || {}) });
 });
+// The Ready Keepers (12-27): a kid counts their share of the family's supplies.
+const keepers = require('../services/guardianMissions/readiness');
+const readinessState = asKid(async (req, res, { actor }) => res.json({ readiness: actor ? await keepers.state(actor) : null }));
+const readinessReport = asKid(async (req, res, { actor }) => {
+  if (!actor) return res.status(409).json({ success: false, message: "There's no Ready Keepers mission going right now." });
+  return res.json({ readiness: await keepers.report(actor, req.params.key, req.body || {}) });
+});
 /** A food's picture: only the 100 on the list, painted once and shared. */
 const tasteImage = asKid(async (req, res) => {
   const img = await taste.foodImage(req.params.key);
@@ -814,4 +821,4 @@ const testCapability = asParent(async (req, res, { familyId, actor }) => {
   return res.json({ result: { ok: result.ok, error: result.error || null, latencyMs: result.latencyMs }, overview: await missions.overview(familyId) });
 });
 
-module.exports = { schedule, kidRelay, tasteState, tasteRate, tasteImage, ispyDemoGuess, ispyDemoClue, ispyGiveClue, ispyAskClue, ispyDemoPick, ispyDemoCheck, ispyState, ispyRetry, ispySpy, ispyAthena, ispyJudge, ispyGuess, ispyReveal, ispyPhoto, kidHome, kidPhoto, kidSeen, kidCode, kidDone, kidGo, myPhoto, myGo, saveVoice, whoSpoke, invite, invitations, answerInvite, leaveMission, setSwitch, handoff, addZone, retireZone, addTemplate, retireTemplate, startTemplated, planningOverview, draft, revise, decideWish, go, tick, setCode, look, finish, submitCode, mySteps, mySeen, myCode, myDone, consentOverview, agree, withdraw, myConsent, myAgree, myWithdraw, cameras, testCapability, overview, saveControl, saveCapability, saveRecipient, saveSkill, approve, decline, stop, stopEverything, pause, requestScout, reply, photo, verify, send };
+module.exports = { readinessState, readinessReport, schedule, kidRelay, tasteState, tasteRate, tasteImage, ispyDemoGuess, ispyDemoClue, ispyGiveClue, ispyAskClue, ispyDemoPick, ispyDemoCheck, ispyState, ispyRetry, ispySpy, ispyAthena, ispyJudge, ispyGuess, ispyReveal, ispyPhoto, kidHome, kidPhoto, kidSeen, kidCode, kidDone, kidGo, myPhoto, myGo, saveVoice, whoSpoke, invite, invitations, answerInvite, leaveMission, setSwitch, handoff, addZone, retireZone, addTemplate, retireTemplate, startTemplated, planningOverview, draft, revise, decideWish, go, tick, setCode, look, finish, submitCode, mySteps, mySeen, myCode, myDone, consentOverview, agree, withdraw, myConsent, myAgree, myWithdraw, cameras, testCapability, overview, saveControl, saveCapability, saveRecipient, saveSkill, approve, decline, stop, stopEverything, pause, requestScout, reply, photo, verify, send };

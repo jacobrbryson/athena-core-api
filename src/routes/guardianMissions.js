@@ -34,6 +34,8 @@ router.post('/kid/steps/:uuid/done', requireAuth, json, g.kidDone);
 router.post('/kid/go/:uuid', requireAuth, json, g.kidGo);
 router.post('/kid/steps/:uuid/photo', requireAuth, g.kidPhoto);
 router.post('/kid/relay', requireAuth, json, g.kidRelay);
+router.get('/kid/readiness', requireAuth, g.readinessState);
+router.post('/kid/readiness/items/:key', requireAuth, express.json({ limit: '8mb' }), g.readinessReport);
 router.get('/kid/taste', requireAuth, g.tasteState);
 router.post('/kid/taste/foods/:key', requireAuth, json, g.tasteRate);
 router.get('/kid/taste/foods/:key/image', requireAuth, g.tasteImage);

@@ -58,6 +58,13 @@ const BADGES = [
 		story: "You rated one hundred foods for Athena, and told her which ones you want to try next.",
 		emblem: "a small round wicker picnic basket overflowing with colourful fruit and vegetables, strawberries, a carrot, a broccoli floret, an apple, and a slice of pizza, with five gold stars arched above it",
 	},
+	{
+		key: "ready-keeper",
+		missionTitle: "The Ready Keepers",
+		name: "Ready Keeper",
+		story: "You counted your family's supplies, so everyone knows what's on the shelf if the lights go out.",
+		emblem: "a sturdy yellow flashlight standing upright and glowing warmly, with a folded striped blanket, a blue water jug and a small red first aid kit gathered around its base, and four small gold stars above it",
+	},
 ];
 
 const ART_STYLE =
