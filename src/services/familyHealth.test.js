@@ -54,6 +54,31 @@ describe("activeFor", () => {
 	});
 });
 
+describe("daysActive", () => {
+	// mysql2 hands a DATE column over as a Date at UTC midnight, not a string.
+	const date = (ymd) => new Date(`${ymd}T00:00:00Z`);
+	const days = async (over, now) => {
+		pool.query.mockResolvedValue([[]]);
+		pool.query.mockResolvedValueOnce([[row(over)]]);
+		return (await familyHealth.detail(1, "h1", { now: Date.parse(now) })).status.daysActive;
+	};
+
+	it("counts from the start date, the first day being day 1", async () => {
+		expect(await days({ started_at: date("2026-12-24") }, "2026-12-27T15:00:00Z")).toBe(4);
+		expect(await days({ started_at: date("2026-12-27") }, "2026-12-27T15:00:00Z")).toBe(1);
+	});
+
+	it("turns over at midnight in the watch's zone, not UTC", async () => {
+		const watch = { started_at: date("2026-12-24"), time_zone: "America/Denver" };
+		expect(await days(watch, "2026-12-28T03:00:00Z")).toBe(4);
+		expect(await days(watch, "2026-12-28T08:00:00Z")).toBe(5);
+	});
+
+	it("stops at the day an ended watch ended", async () => {
+		expect(await days({ status: "resolved", started_at: date("2026-12-01"), resolved_at: date("2026-12-03") }, "2026-12-27T15:00:00Z")).toBe(3);
+	});
+});
+
 describe("report", () => {
 	it.each([0, 169, 2.5, "often"])("refuses a check-in of %p hours", async (checkInHours) => {
 		await expect(familyHealth.report(1, { personName: "Thomas", symptom: "fever", checkInHours })).rejects.toMatchObject({ status: 400 });

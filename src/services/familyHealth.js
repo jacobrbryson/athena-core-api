@@ -52,10 +52,12 @@ function dateOnly(value) {
 	return String(value).slice(0, 10);
 }
 
-function daysActive(startedAt) {
-	const started = new Date(`${String(startedAt).slice(0, 10)}T00:00:00Z`);
-	if (Number.isNaN(started.getTime())) return 1;
-	return Math.max(1, Math.floor((Date.now() - started.getTime()) / 86_400_000) + 1);
+/** Which day of it this is, the start being day 1: through today in the watch's own zone, or through the day it ended. */
+function daysActive(row, now) {
+	const started = Date.parse(dateOnly(row.started_at));
+	const through = Date.parse((row.status === "resolved" && dateOnly(row.resolved_at)) || schedules.localDate(new Date(now), row.time_zone));
+	if (Number.isNaN(started) || Number.isNaN(through)) return 1;
+	return Math.max(1, Math.round((through - started) / 86_400_000) + 1);
 }
 
 function publicStatus(row, now = Date.now()) {
@@ -73,7 +75,7 @@ function publicStatus(row, now = Date.now()) {
 		endsOn: dateOnly(row.ends_on),
 		timeZone: row.time_zone || null,
 		notes: row.notes,
-		daysActive: daysActive(row.started_at),
+		daysActive: daysActive(row, now),
 		checkInHours: hours,
 		lastUpdateAt: last ? last.toISOString() : null,
 		nextUpdateAt: due ? due.toISOString() : null,
