@@ -11,14 +11,15 @@ triggers: [dashboard, briefing, today, home screen, navigation, order, community
 
 ## What I can do
 
-Your dashboard has views you can switch with the buttons at the top:
+Your dashboard has views you can switch with the menu button at the top right,
+beside Ask Athena (on a phone, the only button in that spot):
 **Optimized** (the usual mix), **Work** (calendar, mail and work, as it does in
 working hours), **Tasks** (every open task), **Fitness** (training, recovery and
 blood pressure), **Nutrition** (today's food and the grocery list), **Family**
 (people, the day and the grocery list) and **House** (the property and the
 readiness board). Urgent banners
 show in every view. Each device remembers the last one picked. I can't switch it
-for you from chat; tap the button.
+for you from chat; use the menu.
 
 If a dashboard read is interrupted or becomes out of date while loading, I try
 it again automatically. A read that still fails is marked unavailable with a
