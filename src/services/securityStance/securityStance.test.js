@@ -221,11 +221,14 @@ describe("the check-in", () => {
 		expect(b.sent.filter((n) => n.triggerId === "safety_checkin").map((n) => n.profileId)).toEqual([1, 2, 3]);
 		const kid = await b.stance.checkin(3);
 		expect(kid.people).toHaveLength(1);
+		expect(b.sent.some((n) => n.throughQuiet)).toBe(false);
 		b.sent.length = 0;
 		await b.stance.respond(3, kid.uuid, "help");
 		expect(b.sent.map((n) => n.profileId)).toEqual([1, 2]);
 		expect(b.sent[0].text).toMatch(/Thomas tapped I need help/);
 		await b.stance.respond(3, kid.uuid, "safe");
+		// Only the call for help goes through quiet hours, never the all-clear after it.
+		expect(b.sent.map((n) => !!n.throughQuiet)).toEqual([true, true, false, false]);
 		expect(b.sent[2].text).toMatch(/I'm safe .* after asking for help/);
 		expect((await b.stance.checkin(1)).people.map((p) => p.status)).toEqual([null, null, "safe"]);
 		await expect(b.stance.respond(4, kid.uuid, "safe")).rejects.toMatchObject({ status: 409 });

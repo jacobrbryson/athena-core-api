@@ -17,6 +17,14 @@ test("in quiet hours it is written at once, marked held, kept until after the wi
 	expect(params).toContain(END);
 	expect(JSON.parse(params[6])).toMatchObject({ held: true, kind: "motion" });
 });
+test("throughQuiet is pushed at once in quiet hours, and stays held for the morning if no phone got it", async () => {
+	const b = build({ quiet: true });
+	expect(await b.held.tell(1, { ...note, throughQuiet: true })).toMatchObject({ pushed: true, held: false });
+	expect(b.push.deliverNudge).toHaveBeenCalledTimes(1);
+	b.push.deliverNudge.mockResolvedValue({ sent: 0 });
+	expect(await b.held.tell(1, { ...note, throughQuiet: true })).toMatchObject({ written: true, pushed: false, held: true });
+	expect(JSON.parse(b.pool.query.mock.calls[1][1][6])).toMatchObject({ held: true });
+});
 test("outside them it is pushed now, and a repeat isn't pushed again", async () => {
 	const b = build({ quiet: false });
 	expect(await b.held.tell(1, note)).toMatchObject({ pushed: true, held: false });

@@ -8,6 +8,10 @@
  * shows it straight away; the push goes out when the window ends, and its
  * time to live starts then.
  *
+ * One exception, chosen by the owner on 2026-12-27: LOCK DOWN's "I need help"
+ * passes `throughQuiet` and is pushed at once. Only that answer may set it. If
+ * the push reaches no phone, the row stays held so the morning release retries.
+ *
  * Initiative releases every held push in the morning for people who have it
  * on. Someone without Initiative has no such pass, so releaseHeld() here does
  * it for them, for the rows this module held and nothing else.
@@ -40,9 +44,9 @@ function createHeldNudge(overrides = {}) {
 
 	/**
 	 * { written, pushed, held }. `written: false` means this person already has
-	 * one under that dedupe key.
+	 * one under that dedupe key. `throughQuiet`: "I need help" only (see above).
 	 */
-	async function tell(profileId, { triggerId, dedupeKey, text, facts = {}, urgent = false, url = null, ttlSeconds = TTL_S }) {
+	async function tell(profileId, { triggerId, dedupeKey, text, facts = {}, urgent = false, url = null, ttlSeconds = TTL_S, throughQuiet = false }) {
 		const pool = deps.pool();
 		const uuid = randomUUID();
 		const words = String(text).slice(0, MAX_TEXT);
@@ -54,12 +58,13 @@ function createHeldNudge(overrides = {}) {
 			[uuid, profileId, triggerId, String(dedupeKey).slice(0, 190), urgent ? "high" : "normal", words, kept, releaseAt, ttlSeconds]
 		);
 		if (!result.affectedRows) return { written: false, pushed: false, held: false };
-		if (releaseAt) return { written: true, pushed: false, held: true, uuid };
+		if (releaseAt && !throughQuiet) return { written: true, pushed: false, held: true, uuid };
 		const sent = await deps
 			.push()
 			.deliverNudge(profileId, { uuid, text: words, trigger_id: triggerId, ...(url ? { url } : {}) })
 			.catch((error) => ({ sent: 0, error: error.message }));
-		return { written: true, pushed: Number(sent?.sent || 0) > 0, held: false, uuid };
+		const pushed = Number(sent?.sent || 0) > 0;
+		return { written: true, pushed, held: !!releaseAt && !pushed, uuid };
 	}
 
 	/** Push what was held, for people Initiative doesn't release for. One bad row never stops the rest. */

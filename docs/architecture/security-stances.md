@@ -74,7 +74,9 @@ it asks "Is everyone out?" instead.
 1. **Owner's explicit OK for the action layer:** one new action to change the
    stance, never standing in version 1.
 2. **Quiet hours:** until the owner says otherwise, pushes wait for quiet hours
-   to end, in every stance. See the open question below.
+   to end, in every stance. Since 2026-12-27, by the owner's choice, one thing
+   doesn't wait: "I need help" in the LOCK DOWN check-in. See the open question
+   below for camera alerts.
 3. **Automatic clips are new.** Security currently promises that images and clips
    are captured only on request or by a Guardian check. The approval card must
    name automatic clips, and that text must change with the feature. Clips and

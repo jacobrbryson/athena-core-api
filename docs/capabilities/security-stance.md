@@ -27,7 +27,7 @@ If an approval says the stance changed since, someone else changed it first: loo
 
 ## Limits
 
-This does not disconnect the internet, and my alerts still depend on it. If the house loses its connection I can only say it went quiet. I don't lock doors, turn anything off, or call anyone: in danger, call 911. Phone alerts wait for your quiet hours to end in every setting, LOCK DOWN and "I need help" included, though the app shows them right away. I don't know who is home, so I ask. A camera counts as offline only after a day of silence, and I look for that about as often as my regular checks run. A clip starts some seconds after the camera notices someone, may miss them, and clips have not been tested on the real cameras yet.
+This does not disconnect the internet, and my alerts still depend on it. If the house loses its connection I can only say it went quiet. I don't lock doors, turn anything off, or call anyone: in danger, call 911. Phone alerts wait for your quiet hours to end in every setting, though the app shows them right away. The one exception is "I need help": it goes to the other adults' phones at once, day or night, if their notifications are on; a phone that is silenced may still not make a sound. I don't know who is home, so I ask. A camera counts as offline only after a day of silence, and I look for that about as often as my regular checks run. A clip starts some seconds after the camera notices someone, may miss them, and clips have not been tested on the real cameras yet.
 
 ## Under the hood
 
@@ -37,5 +37,6 @@ This does not disconnect the internet, and my alerts still depend on it. If the 
 - Frontend: `../../../companion/src/components/HouseWatch.tsx`, `../../../companion/src/api/houseWatch.ts`
 - Migration: `db/migrations/0146_security_stance_and_heads_up.up.sql`
 - Fresh sign-in: the `auth_at` claim set at Google sign-in by proxy_service's companionAuth route; a refresh carries it and never renews it. Without the proxy change deployed, LOCK DOWN can't be lowered.
+- Quiet hours: `throughQuiet` in heldNudge, set only for "I need help" (owner, 2026-12-27)
 - Tests: `src/services/securityStance/securityStance.test.js`, `src/services/actions/securityActions.test.js`
 - Design: `docs/architecture/security-stances.md`
