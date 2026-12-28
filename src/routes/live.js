@@ -8,6 +8,7 @@
  */
 const express = require("express");
 const live = require("../services/live");
+const { look } = require("../services/live/look");
 const sessionService = require("../services/session");
 const { resolveCallerProfileId } = require("../helpers/callerIdentity");
 const { decodeGuardianFromRequest } = require("../helpers/guardianToken");
@@ -52,6 +53,8 @@ router.post("/session", async (req, res) => {
 			canGroup: req.body?.canGroup === true,
 			room: req.body?.group === true,
 			groupId: live.group.idOf(req.body?.groupId),
+			// This client can show the person a picture of their screen and ask before sending it.
+			screen: req.body?.screen === true,
 		});
 		res.set("Cache-Control", "no-store");
 		res.json(out);
@@ -83,6 +86,20 @@ router.post("/tool", async (req, res) => {
 		if (err.status) return res.status(err.status).json({ success: false, message: err.message });
 		console.error("[live] tool failed:", err.message);
 		res.json({ result: "That failed just now. Say so plainly; don't guess or claim it worked." });
+	}
+});
+
+// One picture of the window in front, which the person saw and chose to send.
+router.post("/look", async (req, res) => {
+	try {
+		const found = await sessionFor(req, res);
+		if (!found) return;
+		res.set("Cache-Control", "no-store");
+		res.json(await look(found.session, found.profileId, { image: req.body?.image, question: req.body?.question, spoken: req.body?.spoken === true }));
+	} catch (err) {
+		if (err.status) return res.status(err.status).json({ success: false, message: err.message });
+		console.error("[live] look failed:", err.message);
+		res.status(502).json({ success: false, message: "I couldn't read that picture just now" });
 	}
 });
 

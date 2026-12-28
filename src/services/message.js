@@ -166,11 +166,13 @@ async function getReplyAfter(sessionId, afterUuid, viewerProfileId = null) {
   return rows[0] ? shape(rows[0]) : null;
 }
 
-/** Messages strictly newer than `since` (a DATETIME), oldest -> newest. */
+/** Messages strictly newer than `since` (a DATETIME), oldest -> newest. For memory
+ * extraction: chats a linked PC sent later are left to services/pcSync, which learns from them. */
 async function getMessagesSince(sessionId, since, limit = 40) {
   const [messages] = await pool.query(
     `SELECT m.uuid, m.text, m.created_at, m.is_human, m.profile_id, m.voice_id FROM message m
      WHERE m.session_id = ?${since ? " AND m.created_at > ?" : ""}
+       AND (m.event_key IS NULL OR m.event_key NOT LIKE 'pc:%')
      ORDER BY m.created_at ASC LIMIT ?;`,
     since ? [sessionId, since, limit] : [sessionId, limit],
   );

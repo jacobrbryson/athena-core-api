@@ -12,7 +12,24 @@ async function identityFromRequest(req) {
 	return decodeUserToken(header.startsWith("Bearer ") ? header.slice(7) : null, extractIp(req));
 }
 
-const publicPaths = new Set(["/modes", "/llm/manifest", "/devices/pair", "/auth/child/validate", "/auth/guardian/validate", "/auth/guardian/redeem-token"]);
+// Everything a linked Windows PC may reach (owner, 2026-12-27). Its token can belong to
+// a child and sits on a laptop, so it gets chat, its own link and the sync of its own person's chats and notes, and no other route,
+// even ones that take a phone's token. Anything not listed is refused.
+const WINDOWS_ROUTES = new Set(["GET /session", "POST /message", "GET /message/reply", "GET /devices/this", "DELETE /devices/this", "POST /devices/sync", "POST /llm/device-report"]);
+
+// "Hey Athena" on an adult's own PC (owner, 2026-12-27): the live conversation, whose steps
+// also refuse a child's session. "look" takes one picture of the screen that they chose to
+// send (same approval, part 3). A child's PC stays refused here, before anything is read.
+const WINDOWS_ADULT_ROUTES = new Set(["POST /live/session", "POST /live/tool", "POST /live/turn", "POST /live/report", "POST /live/look"]);
+
+async function pcMayReach(identity, route) {
+	if (WINDOWS_ROUTES.has(route)) return true;
+	return WINDOWS_ADULT_ROUTES.has(route) && (await require("../services/audience").audienceForProfile(identity.profileId)) === "adult";
+}
+
+// "/devices/link" is public because the PC has no identity yet: a 256-bit secret that a
+// signed-in adult has approved is the credential. Approving it is not public.
+const publicPaths = new Set(["/modes", "/llm/manifest", "/devices/pair", "/devices/link", "/auth/child/validate", "/auth/guardian/validate", "/auth/guardian/redeem-token"]);
 
 // The connector OAuth callback is a provider-initiated BROWSER navigation: no
 // Athena session rides on it (and the session JWT is IP-pinned, so it could not
@@ -84,6 +101,9 @@ async function accessBoundary(req, res, next) {
 				}
 				if (isPublicPath(req)) return next();
 				if (!identity) return res.status(401).json({ message: "Sign in required" });
+				if (identity.kind === "device" && identity.platform === "windows" && !(await pcMayReach(identity, `${req.method} ${req.path}`))) {
+					return res.status(403).json({ code: "NOT_ON_THIS_DEVICE", message: "This isn't available from a linked PC." });
+				}
 				if (!(await access.allowed(identity))) return res.status(403).json({ code: "ACCESS_REQUIRED", message: "Guardian access or owner approval required" });
 				return next();
 			} catch (err) {

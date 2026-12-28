@@ -13,6 +13,7 @@ const missionService = require("../services/mission");
 const gameService = require("../services/game");
 const chatThreads = require("../services/chatThreads");
 const guardianMissions = require("../services/guardianMissions");
+const { context: accessContext } = require("../security/access");
 const consent = require("../services/guardianMissions/consent");
 const chatImages = require("../services/chatImages/store");
 const imageRequest = require("../services/chatImages/request");
@@ -409,7 +410,9 @@ async function addMessageTurn(req, res, clients) {
 
     // The onboarding "communication check" invites very short replies
     // ("hi", "ok"), so relax the usual minimum for those turns only.
-    const minLength = withImages ? 0 : ctx.onboarding ? 1 : 3;
+    // A linked PC is a typed chat window, so "hi" and "ok" are real turns there too.
+    const onPc = accessContext.getStore()?.identity?.platform === "windows";
+    const minLength = withImages ? 0 : ctx.onboarding || onPc ? 1 : 3;
     if (text?.length < minLength) {
       return res.status(400).json({
         success: false,
@@ -423,7 +426,7 @@ async function addMessageTurn(req, res, clients) {
       !!session.profile_id &&
       (await audienceForProfile(session.profile_id).catch(() => "child")) ===
         "adult";
-    const maxLength = isAdult ? 6000 : 256;
+    const maxLength = isAdult ? 6000 : onPc ? 2000 : 256;
     perfTrace.mark("msg.audience", { adult: isAdult });
 
     // Hands-free's follow-up window can hear the tail of her own voice and

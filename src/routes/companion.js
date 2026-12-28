@@ -21,6 +21,7 @@ router.get('/system/openai-billing', requireAuth, require('../controllers/system
 router.get('/system/gcp-billing', requireAuth, require('../controllers/system').gcpBillingStatus);
 router.get('/system/health', requireAuth, require('../controllers/system').healthStatus);
 router.get('/system/time-saved', requireAuth, require('../controllers/system').timeSavedStatus);
+router.get('/system/installations', requireAuth, require('../controllers/system').installationsStatus);
 // The Dreams log: what Athena did in her own database overnight, told plainly
 // and as a dream. Read-only; statements leave redacted (services/dreams/redact).
 router.get('/dreams', requireAuth, require('../controllers/dreams').list);
@@ -339,6 +340,13 @@ router.delete("/devices/push-token", requireAuthOrDevice, companion.forgetPushTo
 
 // Device management happens from the signed-in Companion app, never a device.
 router.post("/devices/pairing-code", requireAuth, companion.createPairingCode);
+// A Windows PC: it asks, a signed-in adult approves, it collects its token.
+router.post("/devices/link", express.json({ limit: "1kb" }), companion.collectLink);
+router.get("/devices/link/people", requireAuth, companion.linkPeople);
+router.post("/devices/link/approve", requireAuth, express.json({ limit: "2kb" }), companion.approveLink);
+router.get("/devices/this", requireAuthOrDevice, companion.thisDevice);
+router.delete("/devices/this", requireAuthOrDevice, companion.thisDevice);
+router.post("/devices/sync", requireAuthOrDevice, companion.syncPc);
 router.get("/devices", requireAuth, companion.listDevices);
 router.delete("/devices/:uuid", requireAuth, companion.revokeDevice);
 
@@ -346,6 +354,10 @@ router.delete("/devices/:uuid", requireAuth, companion.revokeDevice);
 // APK is too big for Cloud Run to serve) and the installed app's update check.
 router.get("/android/release", requireAuthOrDevice, companion.androidRelease);
 router.post("/android/release/link", requireAuthOrDevice, companion.androidDownloadLink);
+
+// Offline Athena for a kid's Windows PC: an adult signed in on the site only.
+router.get("/windows/release", requireAuth, companion.windowsRelease);
+router.post("/windows/release/link", requireAuth, companion.windowsDownloadLink);
 
 router.post("/vision/observe", requireAuthOrDevice, companion.observe);
 router.post("/vision/describe", requireAuthOrDevice, companion.describeScene);

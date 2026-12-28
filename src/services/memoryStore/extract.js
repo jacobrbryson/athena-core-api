@@ -224,49 +224,62 @@ async function extractSession(
       return empty;
     }
 
-    const knownFacts = await memory.getMemorySummaryForProfileId(
-      session.profile_id,
-      50,
-    );
-    const lines = messages.map(
-      (m) =>
-        `[${m.is_human ? "person" : "athena"}] ${String(m.text).replace(/\s+/g, " ").slice(0, 600)}`,
-    );
-
-    const { data } = await llm.generateJson({
-      task: "extract",
+    return await extractMessages(session, messages, {
       audience,
-      schema: EXTRACT_SCHEMA,
-      // The conversation's own date, not the job's: a late extraction pass
-      // must still resolve "tomorrow" against the day it was said.
-      contents: buildPrompt({
-        lines,
-        knownFacts,
-        audience,
-        now: new Date(messages[messages.length - 1].created_at),
-        focus,
-      }),
-      check: checkShape,
-      temperature: 0.1,
-    });
-
-    const result = await applyExtraction(session, data, {
-      audience,
-      occurredAt: messages[messages.length - 1].created_at,
-    });
-    // Advance past everything read, not just everything extracted from, or
-    // another participant's turns are reconsidered on every pass.
-    await setCursor(session.id, all[all.length - 1].created_at);
-    await logExtraction(
-      session,
       source,
-      messages.filter((m) => m.is_human).length,
-      result,
-    );
-    return result;
+      focus,
+      // Advance past everything read, not just everything extracted from, or
+      // another participant's turns are reconsidered on every pass.
+      written: () => setCursor(session.id, all[all.length - 1].created_at),
+    });
   } finally {
     inFlight.delete(session.id);
   }
+}
+
+/**
+ * Extract from these messages, whichever way they arrived. `asOf` is for chats that
+ * reach the server late (services/pcSync): nothing learned or deleted after that
+ * moment is replaced, brought back or forgotten because of them. `own` (id -> when)
+ * is what late chats themselves wrote, so a later day can still correct an earlier one.
+ */
+async function extractMessages(session, messages, { audience, source, focus = null, asOf = null, own = null, written = null }) {
+  const knownFacts = await memory.getMemorySummaryForProfileId(
+    session.profile_id,
+    50,
+  );
+  const lines = messages.map(
+    (m) =>
+      `[${m.is_human ? "person" : "athena"}] ${String(m.text).replace(/\s+/g, " ").slice(0, 600)}`,
+  );
+  const last = messages[messages.length - 1].created_at;
+
+  const { data } = await llm.generateJson({
+    task: "extract",
+    audience,
+    schema: EXTRACT_SCHEMA,
+    // The conversation's own date, not the job's: a late extraction pass
+    // must still resolve "tomorrow" against the day it was said.
+    contents: buildPrompt({
+      lines,
+      knownFacts,
+      audience,
+      now: new Date(last),
+      focus,
+    }),
+    check: checkShape,
+    temperature: 0.1,
+  });
+
+  const result = await applyExtraction(session, data, { audience, occurredAt: last, asOf, own });
+  await written?.();
+  await logExtraction(
+    session,
+    source,
+    messages.filter((m) => m.is_human).length,
+    result,
+  );
+  return result;
 }
 
 /** Every reason a proposal can fail to become a memory, all zero. */
@@ -286,6 +299,12 @@ function emptyResult() {
   };
 }
 
+/** Written or deleted after `asOf`, by anything but the late chats in `own`. */
+function newerThan(fact, asOf, own) {
+  const at = +new Date(fact.deleted_at || fact.updated_at);
+  return at > +asOf && !(own && !fact.deleted_at && own.get(fact.id) === at);
+}
+
 /**
  * Write what the model proposed, and account for everything that wasn't
  * written. "0 facts" alone can't tell "nothing new was said" from "the
@@ -298,7 +317,7 @@ function emptyResult() {
 async function applyExtraction(
   session,
   data,
-  { audience, occurredAt, dryRun = false },
+  { audience, occurredAt, dryRun = false, asOf = null, own = null },
 ) {
   const profileId = session.profile_id;
   const familyId = session.family_id || null;
@@ -340,6 +359,11 @@ async function applyExtraction(
       continue;
     }
     const existing = await memory.getFactSlot(profileId, f.category, f.key);
+    if (asOf && existing && newerThan(existing, asOf, own)) {
+      result.dropped.locked += 1;
+      decide("fact", f, "newer");
+      continue;
+    }
     if (existing && !existing.deleted_at) {
       // parent-curated: never overwritten by AI; user-entered: only by a
       // high-confidence restatement
@@ -364,6 +388,8 @@ async function applyExtraction(
         confidence,
         visibility: "private",
       });
+      const wrote = own && (await memory.getFactSlot(profileId, f.category, f.key));
+      if (wrote) own.set(wrote.id, +new Date(wrote.updated_at));
     }
     result.facts += 1;
   }
@@ -393,9 +419,15 @@ async function applyExtraction(
     });
   }
 
-  await applyMerges(profileId, familyId, data.merge, { result, decide, dryRun });
+  // Tidying keys needs no late help: the next live pass does it.
+  await applyMerges(profileId, familyId, asOf ? [] : data.merge, { result, decide, dryRun });
 
-  const forget = (Array.isArray(data.forget) ? data.forget : []).slice(0, 10);
+  let forget = (Array.isArray(data.forget) ? data.forget : []).slice(0, 10);
+  if (asOf) {
+    const newer = async (key) => typeof key === "string" && (await memory.findLiveFactsByKey(profileId, key)).some((f) => newerThan(f, asOf, own));
+    const late = await Promise.all(forget.map(newer));
+    forget = forget.filter((_, i) => !late[i]);
+  }
   if (dryRun) {
     for (const key of forget) decisions.push({ kind: "forget", key, outcome: "forget" });
     return { ...result, decisions };
@@ -554,6 +586,7 @@ module.exports = {
   afterTurn,
   isCue,
   extractSession,
+  extractMessages,
   applyExtraction,
   extractPendingSessions,
   buildPrompt,

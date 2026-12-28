@@ -420,3 +420,16 @@ describe("several people in the room", () => {
 		expect(needs.fetch.mock.calls[0][1]).toEqual([{ source: "weather" }]);
 	});
 });
+
+test("she can look at a screen only when the client can ask them first, and never in a group", async () => {
+	const config = () => gemini.liveToken.mock.calls.at(-1)[0].config;
+	const has = () => config().tools[0].functionDeclarations.some((d) => d.name === live.LOOK);
+	await live.start(SESSION, 7);
+	expect(has()).toBe(false);
+	expect(config().systemInstruction.parts[0].text).not.toContain(live.LOOK);
+	await live.start(SESSION, 7, { screen: true });
+	expect(has()).toBe(true);
+	expect(config().systemInstruction.parts[0].text).toContain(live.LOOK);
+	await live.start(SESSION, 7, { screen: true, room: true });
+	expect(has()).toBe(false);
+});

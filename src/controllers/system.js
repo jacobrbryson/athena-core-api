@@ -4,6 +4,7 @@ const openaiBilling = require('../services/openaiBilling');
 const gcpBilling = require('../services/gcpBilling');
 const systemHealth = require('../services/systemHealth');
 const timeSaved = require('../services/timeSaved');
+const installations = require('../services/installations');
 
 /** One read-only view per route, so one provider failing never blanks the others. */
 function systemRead(label, read) {
@@ -56,7 +57,21 @@ async function healthStatus(req, res) {
   }
 }
 
+/** GET /system/installations: where Athena is installed. Yours, plus your family's if you're the owner. */
+async function installationsStatus(req, res) {
+  res.set('Cache-Control', 'no-store');
+  const actor = await requireAdultActor(req, res);
+  if (!actor) return;
+  try {
+    return res.json(await installations.list(actor.profileId));
+  } catch (err) {
+    console.warn('[system] Installations unavailable:', err?.message || err);
+    return res.status(503).json({ success: false, message: 'Installations are unavailable. Please retry.' });
+  }
+}
+
 module.exports = {
+  installationsStatus,
   timeSavedStatus,
   healthStatus,
   twilioBillingStatus: systemRead('Twilio billing', () => twilioBilling.getBilling()),

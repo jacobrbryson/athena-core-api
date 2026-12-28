@@ -1,8 +1,8 @@
 ---
 id: system
 title: Athena System
-summary: The System page — an Overview of my health and costs, with tabs for Calendar, Mail, Projects, News and Finance (time saved, what I cost).
-where: Companion → System in the left navigation; its tabs are Overview, Calendar, Mail, Projects, News and Finance
+summary: The System page — an Overview of my health and costs, with tabs for Calendar, Mail, Projects, News, Finance and Installations.
+where: Companion → System in the left navigation; its tabs are Overview, Calendar, Mail, Projects, News, Finance, Models and Installations
 status: live
 surfaces: [companion]
 audiences: [adult]

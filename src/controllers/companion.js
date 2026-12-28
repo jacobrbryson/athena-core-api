@@ -6,12 +6,16 @@ const memoryStore = require("../services/memoryStore");
 const billScan = require("../services/billScan");
 const perception = require("../services/perception");
 const devices = require("../services/devices");
+const pcSync = require("../services/pcSync");
+const family = require("../services/family");
+const { audienceForProfile } = require("../services/audience");
 const push = require("../services/push");
 const llm = require("../services/llm");
 const monologue = require("../services/monologue");
 const { resolveActor, requireAdultActor } = require("../helpers/actor");
 const lookRequests = require("../services/lookRequests");
 const androidReleases = require("../services/androidRelease");
+const windowsReleases = require("../services/windowsRelease");
 
 function fail(res, err, fallback) {
 	const status = err.status || (/not found/i.test(err.message) ? 404 : /required|invalid|too large|must be/i.test(err.message) ? 400 : 500);
@@ -254,6 +258,73 @@ async function redeemPairingCode(req, res) {
 	}
 }
 
+// ---------------------------------------------------------------------------
+// Linking a Windows PC (docs/architecture/athena-windows-sync.md, section 3)
+// ---------------------------------------------------------------------------
+
+/** GET /devices/link/people: who this adult may link a PC for. */
+async function linkPeople(req, res) {
+	const who = await requireAdultActor(req, res);
+	if (!who) return;
+	try {
+		const children = await family.getChildrenForParent(req.user.googleId);
+		return res.json({ children: children.map((c) => ({ uuid: c.uuid, name: c.display_name })) });
+	} catch (err) {
+		return fail(res, err, "Failed to load your family");
+	}
+}
+
+/** POST /devices/link/approve: a signed-in adult, never a device or a child. */
+async function approveLink(req, res) {
+	const who = await requireAdultActor(req, res);
+	if (!who) return;
+	const { request, code, name, child } = req.body || {};
+	try {
+		let profileId = who.profileId;
+		if (child != null) {
+			const mine = await family.authorizeChildForParent(req.user.googleId, String(child)).catch(() => null);
+			if (!mine) return res.status(404).json({ success: false, message: "That child isn't in your family." });
+			profileId = mine.child.profile_id;
+		}
+		return res.status(201).json(await devices.approveLink(profileId, { request, code, name, email: req.user.tokenPayload?.email }));
+	} catch (err) {
+		return fail(res, err, "Failed to link this PC");
+	}
+}
+
+/** POST /devices/link: public; the PC's own secret is the credential. */
+async function collectLink(req, res) {
+	try {
+		const linked = await devices.collectLink(req.body?.secret);
+		if (!linked) return res.status(202).json({ pending: true });
+		const { profile_id: profileId, ...link } = linked;
+		return res.json({ ...link, audience: await audienceForProfile(profileId) });
+	} catch (err) {
+		return fail(res, err, "Linking failed");
+	}
+}
+
+/** GET and DELETE /devices/this: a device checks its own link, or ends it. */
+async function thisDevice(req, res) {
+	if (req.user?.kind !== "device") return res.status(403).json({ success: false, message: "Device token required" });
+	try {
+		if (req.method === "DELETE") return res.json(await devices.revokeDevice(req.user.profileId, req.user.deviceUuid));
+		return res.json({ audience: await audienceForProfile(req.user.profileId) });
+	} catch (err) {
+		return fail(res, err, "Failed to check this device");
+	}
+}
+
+/** POST /devices/sync: one step of a linked PC's two-way sync, for its own person only. */
+async function syncPc(req, res) {
+	if (req.user?.kind !== "device" || req.user.platform !== "windows") return res.status(403).json({ success: false, message: "Only a linked PC can sync" });
+	try {
+		return res.json(await pcSync.sync({ profileId: Number(req.user.profileId), deviceId: Number(req.user.deviceId) }, req.body || {}));
+	} catch (err) {
+		return fail(res, err, "Sync failed");
+	}
+}
+
 async function listDevices(req, res) {
 	try {
 		const who = await resolveActor(req);
@@ -294,6 +365,30 @@ async function androidDownloadLink(req, res) {
 	try {
 		const link = await androidReleases.downloadLink();
 		console.log(`[companion] android download link for profile ${who.profileId} (${link.versionName}, via ${req.user?.kind || "session"})`);
+		return res.json(link);
+	} catch (err) {
+		return fail(res, err, "Failed to create a download link");
+	}
+}
+
+/** GET /windows/release — the published setup for a kid's PC (services/windowsRelease). */
+async function windowsRelease(req, res) {
+	const who = await requireAdultActor(req, res);
+	if (!who) return;
+	try {
+		return res.json(windowsReleases.describe(await windowsReleases.latest()));
+	} catch (err) {
+		return fail(res, err, "Failed to read the Windows release");
+	}
+}
+
+/** POST /windows/release/link — a 15-minute download link. */
+async function windowsDownloadLink(req, res) {
+	const who = await requireAdultActor(req, res);
+	if (!who) return;
+	try {
+		const link = await windowsReleases.downloadLink();
+		console.log(`[companion] windows setup link for profile ${who.profileId} (${link.versionName})`);
 		return res.json(link);
 	} catch (err) {
 		return fail(res, err, "Failed to create a download link");
@@ -399,10 +494,17 @@ module.exports = {
 	forgetPushToken,
 	createPairingCode,
 	redeemPairingCode,
+	linkPeople,
+	approveLink,
+	collectLink,
+	thisDevice,
+	syncPc,
 	listDevices,
 	revokeDevice,
 	androidRelease,
 	androidDownloadLink,
+	windowsRelease,
+	windowsDownloadLink,
 	observe,
 	describeScene,
 };

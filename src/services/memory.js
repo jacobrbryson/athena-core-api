@@ -162,7 +162,7 @@ async function upsertMemoryForProfile(profileId, familyId, payload = {}) {
 /** Existing fact slot (any source) or null — lets AI extraction respect curated facts. */
 async function getFactSlot(profileId, category, key) {
 	const [rows] = await pool.query(
-		`SELECT id, uuid, source, memory_value, deleted_at
+		`SELECT id, uuid, source, memory_value, updated_at, deleted_at
      FROM user_memory WHERE profile_id = ? AND category = ? AND memory_key = ? LIMIT 1;`,
 		[profileId, normalizeCategory(category), String(key).trim().slice(0, 120)]
 	);
@@ -191,7 +191,7 @@ async function forgetFactsByKey(profileId, keys = []) {
 /** Live facts under a key in any category (case-insensitive), for folding one person's keys together. */
 async function findLiveFactsByKey(profileId, key) {
 	const [rows] = await pool.query(
-		`SELECT id, uuid, category, memory_key, memory_value, source, confidence
+		`SELECT id, uuid, category, memory_key, memory_value, source, confidence, updated_at
      FROM user_memory WHERE profile_id = ? AND LOWER(memory_key) = LOWER(?) AND deleted_at IS NULL;`,
 		[profileId, String(key).trim().slice(0, 120)]
 	);

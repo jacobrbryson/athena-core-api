@@ -1,3 +1,4 @@
+jest.mock("uuid", () => ({ v4: () => "test-uuid" }));
 jest.mock("./auth", () => ({ decodeUserToken: jest.fn(() => null) }));
 jest.mock("../security/access", () => {
 	const { AsyncLocalStorage } = require("node:async_hooks");
@@ -125,5 +126,48 @@ describe("Family Chores partner calls (owner, 2026-10-15)", () => {
 		}
 		await expect(run("/integrations/family-chores/connect")).resolves.toMatchObject({ status: 401 });
 		await expect(run("/integrations/family-chores/suggest-chores")).resolves.toMatchObject({ status: 401 });
+	});
+});
+
+describe("a linked Windows PC (owner, 2026-12-27)", () => {
+	const devices = require("../services/devices"), audience = require("../services/audience");
+	const pc = { headers: { "x-athena-device-token": "athd_x" } };
+	afterEach(() => jest.restoreAllMocks());
+	const as = (platform) => jest.spyOn(devices, "authenticateDeviceToken").mockResolvedValue(platform && { deviceId: 1, deviceUuid: "d", profileId: 9, platform });
+
+	test("collecting a link is public, approving one is not", async () => {
+		await expect(run("/devices/link", { method: "POST" })).resolves.toEqual({ next: true });
+		for (const path of ["/devices/link/approve", "/devices/link/people", "/devices/this", "/devices/sync"]) {
+			await expect(run(path, { method: "POST" })).resolves.toMatchObject({ status: 401 });
+		}
+	});
+
+	test("reaches chat and its own link, and nothing else", async () => {
+		as("windows"); jest.spyOn(audience, "audienceForProfile").mockResolvedValue("adult");
+		for (const [method, path] of [["GET", "/session"], ["POST", "/message"], ["GET", "/message/reply"], ["GET", "/devices/this"], ["DELETE", "/devices/this"], ["POST", "/devices/sync"], ["POST", "/llm/device-report"]]) {
+			await expect(run(path, { ...pc, method })).resolves.toEqual({ next: true });
+		}
+		for (const [method, path] of [["GET", "/message"], ["GET", "/memory"], ["POST", "/actions/x/approve"], ["GET", "/finance"], ["GET", "/trading"], ["POST", "/speech"], ["GET", "/live/session"], ["POST", "/live/group/heard"], ["POST", "/live/session/x"], ["GET", "/live/look"], ["POST", "/vision/describe"], ["POST", "/vision/observe"], ["GET", "/devices"], ["POST", "/devices/push-token"], ["POST", "/devices/link/approve"], ["POST", "/session"], ["GET", "/MESSAGE/reply"], ["GET", "/session/x/topic"]]) {
+			await expect(run(path, { ...pc, method })).resolves.toMatchObject({ status: 403, body: { code: "NOT_ON_THIS_DEVICE" } });
+		}
+	});
+
+	test("the live conversation is for an adult's PC only", async () => {
+		const live = ["/live/session", "/live/tool", "/live/turn", "/live/report", "/live/look"];
+		as("windows"); const who = jest.spyOn(audience, "audienceForProfile").mockResolvedValue("adult");
+		for (const path of live) await expect(run(path, { ...pc, method: "POST" })).resolves.toEqual({ next: true });
+		expect(who).toHaveBeenCalledWith(9);
+		who.mockResolvedValue("child");
+		for (const path of live) await expect(run(path, { ...pc, method: "POST" })).resolves.toMatchObject({ status: 403, body: { code: "NOT_ON_THIS_DEVICE" } });
+		// Not knowing who it is refuses too.
+		who.mockRejectedValue(new Error("database away"));
+		for (const path of live) await expect(run(path, { ...pc, method: "POST" })).resolves.toMatchObject({ status: 503 });
+	});
+
+	test("a phone keeps what it had, and an unlinked PC gets nothing", async () => {
+		as("android");
+		await expect(run("/memory", pc)).resolves.toEqual({ next: true });
+		as(null);
+		await expect(run("/session", pc)).resolves.toMatchObject({ status: 401 });
 	});
 });
