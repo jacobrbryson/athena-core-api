@@ -147,13 +147,13 @@ describe("a linked Windows PC (owner, 2026-12-27)", () => {
 		for (const [method, path] of [["GET", "/session"], ["POST", "/message"], ["GET", "/message/reply"], ["GET", "/devices/this"], ["DELETE", "/devices/this"], ["POST", "/devices/sync"], ["POST", "/llm/device-report"]]) {
 			await expect(run(path, { ...pc, method })).resolves.toEqual({ next: true });
 		}
-		for (const [method, path] of [["GET", "/message"], ["GET", "/memory"], ["POST", "/actions/x/approve"], ["GET", "/finance"], ["GET", "/trading"], ["POST", "/speech"], ["GET", "/live/session"], ["POST", "/live/group/heard"], ["POST", "/live/session/x"], ["GET", "/live/look"], ["POST", "/vision/describe"], ["POST", "/vision/observe"], ["GET", "/devices"], ["POST", "/devices/push-token"], ["POST", "/devices/link/approve"], ["POST", "/session"], ["GET", "/MESSAGE/reply"], ["GET", "/session/x/topic"]]) {
+		for (const [method, path] of [["GET", "/message"], ["GET", "/memory"], ["POST", "/actions/x/approve"], ["GET", "/finance"], ["GET", "/trading"], ["GET", "/speech"], ["GET", "/live/session"], ["POST", "/live/group/heard"], ["POST", "/live/session/x"], ["GET", "/live/look"], ["POST", "/vision/describe"], ["POST", "/vision/observe"], ["GET", "/devices"], ["POST", "/devices/push-token"], ["POST", "/devices/link/approve"], ["POST", "/session"], ["GET", "/MESSAGE/reply"], ["GET", "/session/x/topic"]]) {
 			await expect(run(path, { ...pc, method })).resolves.toMatchObject({ status: 403, body: { code: "NOT_ON_THIS_DEVICE" } });
 		}
 	});
 
 	test("the live conversation is for an adult's PC only", async () => {
-		const live = ["/live/session", "/live/tool", "/live/turn", "/live/report", "/live/look"];
+		const live = ["/live/session", "/live/tool", "/live/turn", "/live/report", "/live/look", "/speech"];
 		as("windows"); const who = jest.spyOn(audience, "audienceForProfile").mockResolvedValue("adult");
 		for (const path of live) await expect(run(path, { ...pc, method: "POST" })).resolves.toEqual({ next: true });
 		expect(who).toHaveBeenCalledWith(9);

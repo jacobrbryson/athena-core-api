@@ -19,8 +19,9 @@ const WINDOWS_ROUTES = new Set(["GET /session", "POST /message", "GET /message/r
 
 // "Hey Athena" on an adult's own PC (owner, 2026-12-27): the live conversation, whose steps
 // also refuse a child's session. "look" takes one picture of the screen that they chose to
-// send (same approval, part 3). A child's PC stays refused here, before anything is read.
-const WINDOWS_ADULT_ROUTES = new Set(["POST /live/session", "POST /live/tool", "POST /live/turn", "POST /live/report", "POST /live/look"]);
+// send (same approval, part 3). "speech" reads a typed reply in her own voice (owner,
+// 2026-12-27); it is Google's, whose terms bar apps for under-18s. A child's PC stays refused here, before anything is read.
+const WINDOWS_ADULT_ROUTES = new Set(["POST /live/session", "POST /live/tool", "POST /live/turn", "POST /live/report", "POST /live/look", "POST /speech"]);
 
 async function pcMayReach(identity, route) {
 	if (WINDOWS_ROUTES.has(route)) return true;
